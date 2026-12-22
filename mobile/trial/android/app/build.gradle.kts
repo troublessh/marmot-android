@@ -30,18 +30,19 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            // Fixed release keystore, supplied by CI through environment
-            // variables (GitHub Secrets). Without them the values stay
-            // empty and the release build falls back to debug signing
-            // below, so local builds keep working.
-            val keystorePath = System.getenv("KEYSTORE_PATH")
-            if (!keystorePath.isNullOrEmpty()) {
+        // Fixed release keystore, supplied by CI through environment
+        // variables (GitHub Secrets). Only create the config when the
+        // keystore path is present: AGP validates every signing config
+        // that exists, so an empty storeFile fails the build even when
+        // the release build type falls back to debug signing below.
+        val keystorePath = System.getenv("KEYSTORE_PATH")
+        if (!keystorePath.isNullOrEmpty()) {
+            create("release") {
                 storeFile = file(keystorePath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS") ?: "marmot"
+                keyPassword = System.getenv("KEY_PASSWORD")
             }
-            storePassword = System.getenv("KEYSTORE_PASSWORD")
-            keyAlias = System.getenv("KEY_ALIAS") ?: "marmot"
-            keyPassword = System.getenv("KEY_PASSWORD")
         }
     }
 
