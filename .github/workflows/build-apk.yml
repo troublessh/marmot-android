@@ -75,8 +75,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          VERSION=$(grep '^version:' mobile/trial/pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
           TAG="zbasa-$(date -u +%Y%m%d-%H%M)"
-          cp mobile/trial/build/app/outputs/flutter-apk/app-release.apk "Zbasa-$TAG.apk"
-          gh release create "$TAG" "Zbasa-$TAG.apk" \
-            --title "Zbasa $TAG" \
+          FILE="zbasa-$VERSION-android-arm64.apk"
+          cp mobile/trial/build/app/outputs/flutter-apk/app-release.apk "$FILE"
+          gh release create "$TAG" "$FILE" \
+            --title "Zbasa $VERSION ($TAG)" \
             --notes "自动构建 $TAG（commit ${{ github.sha }}）"
