@@ -22,6 +22,87 @@ class _AppInfo {
   const _AppInfo(this.package, this.label, this.icon);
 }
 
+// 「自动选择」内置的常见需走隧道应用（精确包名）。只勾选已安装的；
+// 不用 com.google.android.* 前缀通配，免得误勾 Gboard 等不需要代理的。
+const _commonProxyApps = <String>{
+  // Google 系
+  'com.android.vending', // Play 商店
+  'com.android.chrome',
+  'com.google.android.youtube',
+  'com.google.android.apps.youtube.music',
+  'com.google.android.gm', // Gmail
+  'com.google.android.apps.maps',
+  'com.google.android.apps.docs', // Drive
+  'com.google.android.apps.photos',
+  'com.google.android.apps.translate',
+  'com.google.android.apps.bard', // Gemini
+  'com.google.android.googlequicksearchbox',
+  'com.google.android.calendar',
+  'com.google.android.keep',
+  'com.google.android.apps.authenticator2',
+  'com.google.android.apps.walletnfcrel',
+  'com.google.android.apps.magazines', // News
+  'com.google.android.play.games',
+  // 社交 / 通讯
+  'org.telegram.messenger',
+  'com.whatsapp',
+  'org.thoughtcrime.securesms', // Signal
+  'com.twitter.android', // X
+  'com.instagram.android',
+  'com.instagram.barcelona', // Threads
+  'com.facebook.katana',
+  'com.facebook.orca', // Messenger
+  'com.discord',
+  'com.reddit.frontpage',
+  'com.zhiliaoapp.musically', // TikTok
+  'com.ss.android.ugc.trill', // TikTok 部分地区版
+  'com.pinterest',
+  'com.linkedin.android',
+  'com.snapchat.android',
+  // AI / 开发 / 工具
+  'com.openai.chatgpt',
+  'com.anthropic.claude',
+  'ai.perplexity.app.android',
+  'com.microsoft.copilot',
+  'com.github.android',
+  'org.wikipedia',
+  'notion.id',
+  'com.Slack',
+  'us.zoom.videomeetings',
+  'ch.protonmail.android',
+  'com.dropbox.android',
+  'com.x8bit.bitwarden',
+  // 影音 / 购物 / 其他
+  'com.netflix.mediaclient',
+  'com.spotify.music',
+  'tv.twitch.android.app',
+  'com.amazon.mShop.android.shopping',
+  'com.ebay.mobile',
+  'com.paypal.android.p2pmobile',
+  'com.transferwise.android', // Wise
+  'com.valvesoftware.android.steam.community',
+  'com.duolingo',
+  'com.medium.reader',
+  'com.substack.app',
+  'org.mozilla.firefox',
+  'com.brave.browser',
+  'com.microsoft.emmx', // Edge
+};
+
+// 包名前缀匹配（覆盖 Telegram 的 X / Plus 等变体）。
+const _commonProxyPrefixes = <String>['org.telegram.'];
+
+// 谷歌系统组件：没有桌面图标、不在应用列表里，自动选择时直接加入
+// 选中列表让其流量也走隧道（FCM 推送、Play 下载、同步等）。设备上
+// 不存在的包名在连接时会被 VpnService 跳过。已选中的会在列表顶部
+// 显示，可手动取消勾选。
+const _googleSystemComponents = <String, String>{
+  'com.google.android.gms': 'Google Play 服务',
+  'com.google.android.gsf': 'Google 服务框架',
+  'com.google.android.syncadapters.contacts': 'Google 联系人同步',
+  'com.google.android.syncadapters.calendar': 'Google 日历同步',
+};
+
 class PerAppPage extends StatefulWidget {
   const PerAppPage({super.key});
 
@@ -53,6 +134,9 @@ class _PerAppPageState extends State<PerAppPage> {
           )
           .where((a) => a.package.isNotEmpty)
           .toList();
+      // 同一包多个启动入口会重复出现，按包名去重保留第一个。
+      final seen = <String>{};
+      list.retainWhere((a) => seen.add(a.package));
       if (!mounted) return;
       setState(() {
         _apps = list;
@@ -75,6 +159,42 @@ class _PerAppPageState extends State<PerAppPage> {
     s.setPerApp(next);
   }
 
+  // 自动选择常见需走隧道的应用（含谷歌系统组件）：已安装 ∩ 内置清单，
+  // 与现有选中取并集，不覆盖用户已选。语义是「让这些应用走隧道」，
+  // 只对 allow 模式成立；off 时先切到 allow，block 时按钮禁用。
+  void _autoSelect() {
+    final s = AppState.instance;
+    if (s.perAppMode == 'block') return;
+    if (s.perAppMode == 'off') s.setPerAppMode('allow');
+    final merged = List<String>.from(s.perApp);
+    var added = 0;
+    void add(String pkg) {
+      if (!merged.contains(pkg)) {
+        merged.add(pkg);
+        added++;
+      }
+    }
+
+    for (final a in _apps) {
+      if (_commonProxyApps.contains(a.package) ||
+          _commonProxyPrefixes.any((p) => a.package.startsWith(p))) {
+        add(a.package);
+      }
+    }
+    for (final pkg in _googleSystemComponents.keys) {
+      add(pkg);
+    }
+    s.setPerApp(merged);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          added > 0 ? '已添加 $added 个常见应用（含谷歌组件）' : '常见应用都已选中',
+        ),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return LiveBuilder(
@@ -82,20 +202,36 @@ class _PerAppPageState extends State<PerAppPage> {
       builder: (context, _) {
         final s = AppState.instance;
         final q = _query.trim().toLowerCase();
-        final visible = q.isEmpty
-            ? _apps
-            : _apps
-                  .where(
-                    (a) =>
-                        a.label.toLowerCase().contains(q) ||
-                        a.package.toLowerCase().contains(q),
-                  )
-                  .toList();
+        bool matches(String label, String package) =>
+            q.isEmpty ||
+            label.toLowerCase().contains(q) ||
+            package.toLowerCase().contains(q);
+        final visible = _apps
+            .where((a) => matches(a.label, a.package))
+            .toList();
+        // 已选中的谷歌系统组件不在 _apps 里，单独列在顶部可取消勾选。
+        final systemRows = _googleSystemComponents.entries
+            .where(
+              (e) =>
+                  s.perApp.contains(e.key) &&
+                  !_apps.any((a) => a.package == e.key) &&
+                  matches(e.value, e.key),
+            )
+            .map((e) => _AppInfo(e.key, e.value, ''))
+            .toList();
+        final rows = [...systemRows, ...visible];
         final on = s.perAppMode != 'off';
         return Scaffold(
           appBar: AppBar(
             title: const Text('分应用代理'),
             actions: [
+              TextButton(
+                // block 模式下勾选意味着绕开隧道，与自动选择意图相反，禁用。
+                onPressed: (_loading || s.perAppMode == 'block')
+                    ? null
+                    : _autoSelect,
+                child: const Text('自动选择'),
+              ),
               if (s.perApp.isNotEmpty)
                 TextButton(
                   onPressed: () => s.setPerApp(const []),
@@ -123,7 +259,8 @@ class _PerAppPageState extends State<PerAppPage> {
                       ? '勾选要${s.perAppMode == 'allow' ? '走隧道' : '绕开隧道'}的应用。'
                       : s.perAppMode == 'allow'
                       ? '只让 ${s.perApp.length} 个应用走隧道，其余直连。'
-                      : '${s.perApp.length} 个应用不走隧道，其余全部走隧道。',
+                      : '${s.perApp.length} 个应用不走隧道，其余全部走隧道。'
+                            '「自动选择」只适用于仅选中模式。',
                   style: TextStyle(
                     fontSize: 12,
                     color: YamabikoColors.muted(context),
@@ -155,7 +292,7 @@ class _PerAppPageState extends State<PerAppPage> {
               Expanded(
                 child: _loading
                     ? const Center(child: CircularProgressIndicator())
-                    : visible.isEmpty
+                    : rows.isEmpty
                     ? Center(
                         child: Text(
                           '没有匹配的应用',
@@ -168,9 +305,9 @@ class _PerAppPageState extends State<PerAppPage> {
                         padding: EdgeInsets.only(
                           bottom: MediaQuery.paddingOf(context).bottom + 24,
                         ),
-                        itemCount: visible.length,
+                        itemCount: rows.length,
                         itemBuilder: (context, i) {
-                          final a = visible[i];
+                          final a = rows[i];
                           final checked = s.perApp.contains(a.package);
                           return _AppRow(
                             app: a,
