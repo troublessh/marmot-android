@@ -290,7 +290,7 @@ class _NodeRow extends StatelessWidget {
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
-                            n.server,
+                            _displayServer(n.server),
                             style: TextStyle(
                               fontSize: 12,
                               fontFamily: 'monospace',
@@ -343,6 +343,15 @@ class _NodeRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Server address for display only: IPv6 literals lose their brackets
+/// ([2605:...]:46566 -> 2605:... · 46566) so the row reads cleaner.
+/// Storage, links and probing keep the original bracketed form.
+String _displayServer(String server) {
+  final m = RegExp(r'^\[(.+)\]:(\d+)$').firstMatch(server);
+  if (m != null) return '${m.group(1)} · ${m.group(2)}';
+  return server.replaceAll('[', '').replaceAll(']', '');
 }
 
 /// The look tag (Chrome/TLS/QUIC), shrunk to sit on the address line
