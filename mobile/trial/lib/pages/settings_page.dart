@@ -225,7 +225,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     const SizedBox(height: 22),
                     Center(
                       child: Text(
-                        'Marmot v$kAppVersion',
+                        'Zbasa v$kAppVersion',
                         style: TextStyle(
                           fontSize: 13,
                           color: YamabikoColors.muted(context),

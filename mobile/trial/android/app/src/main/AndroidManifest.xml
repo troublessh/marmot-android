@@ -13,7 +13,7 @@
     <!-- Self-update: a downloaded APK is handed to the system installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application
-        android:label="Marmot"
+        android:label="Zbasa"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -48,7 +48,7 @@
             android:name=".VpnTileService"
             android:exported="true"
             android:icon="@drawable/ic_vpn_tile"
-            android:label="Marmot"
+            android:label="Zbasa"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

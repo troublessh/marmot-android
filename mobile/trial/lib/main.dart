@@ -91,7 +91,7 @@ class _YamabikoAppState extends State<YamabikoApp> with WidgetsBindingObserver {
     return ListenableBuilder(
       listenable: Design.instance,
       builder: (context, _) => MaterialApp(
-        title: 'Yamabiko',
+        title: 'Zbasa',
         debugShowCheckedModeBanner: false,
         theme: light,
         darkTheme: dark,
