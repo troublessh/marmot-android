@@ -1,3 +1,9 @@
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
+import java.util.Base64
+import javax.imageio.ImageIO
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -90,24 +96,24 @@ val generateLauncherIcons by tasks.registering {
     inputs.file(iconB64)
     outputs.files(launcherIconSizes.keys.map { resDir.file("$it/ic_launcher.png") })
     doLast {
-        val pngBytes = java.util.Base64.getMimeDecoder()
+        val pngBytes = Base64.getMimeDecoder()
             .decode(iconB64.asFile.readText())
-        val source = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(pngBytes))
+        val source = ImageIO.read(ByteArrayInputStream(pngBytes))
             ?: throw GradleException("icon.b64 does not decode to a readable image")
         for ((density, size) in launcherIconSizes) {
-            val scaled = java.awt.image.BufferedImage(
-                size, size, java.awt.image.BufferedImage.TYPE_INT_RGB,
+            val scaled = BufferedImage(
+                size, size, BufferedImage.TYPE_INT_RGB,
             )
             val g = scaled.createGraphics()
             g.setRenderingHint(
-                java.awt.RenderingHints.KEY_INTERPOLATION,
-                java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR,
+                RenderingHints.KEY_INTERPOLATION,
+                RenderingHints.VALUE_INTERPOLATION_BILINEAR,
             )
             g.drawImage(source, 0, 0, size, size, null)
             g.dispose()
             val outFile = resDir.file("$density/ic_launcher.png").asFile
             outFile.parentFile.mkdirs()
-            javax.imageio.ImageIO.write(scaled, "png", outFile)
+            ImageIO.write(scaled, "png", outFile)
         }
     }
 }
