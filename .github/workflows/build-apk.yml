@@ -1,0 +1,65 @@
+name: build-apk
+
+# Manual build of the Android APK (arm64-v8a) from this fork.
+# go.mod points tsubasa at the desired core version; `go mod tidy`
+# in the first step regenerates go.sum on the runner, so the bump
+# commit only has to touch go.mod.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.1
+          cache: true
+
+      - name: Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+
+      - name: resolve Go modules (regenerates go.sum)
+        run: |
+          go mod tidy
+          go build ./...
+
+      - name: the core, bound for Android
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          mobile/trial/tool/build_android_core.sh
+          ls -la mobile/trial/packages/yamabiko_core/android/libs/yamabiko.aar
+
+      - name: build APK (arm64-v8a)
+        working-directory: mobile/trial
+        run: |
+          flutter pub get
+          flutter build apk --release --target-platform android-arm64
+
+      - name: upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: marmot-arm64-apk
+          path: mobile/trial/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
