@@ -50,9 +50,17 @@ jobs:
           export PATH="$(go env GOPATH)/bin:$PATH"
           mobile/trial/tool/build_android_core.sh
           ls -la mobile/trial/packages/yamabiko_core/android/libs/yamabiko.aar
-
+      - name: decode signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keystore.jks"
       - name: build APK (arm64-v8a)
         working-directory: mobile/trial
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/keystore.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: marmot
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           flutter pub get
           flutter build apk --release --target-platform android-arm64
