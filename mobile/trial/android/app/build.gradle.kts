@@ -71,6 +71,50 @@ flutter {
     source = "../.."
 }
 
+// Launcher icon: the marmot artwork lives in icon.b64 (base64 of a
+// 512px PNG) so it can travel through text-only tooling. Decode and
+// scale it into every mipmap density before resources are merged,
+// overwriting the stock ic_launcher.png files. Gradle's input/output
+// tracking keeps this incremental: it only reruns when icon.b64
+// changes or an output is missing/altered.
+val launcherIconSizes = mapOf(
+    "mipmap-mdpi" to 48,
+    "mipmap-hdpi" to 72,
+    "mipmap-xhdpi" to 96,
+    "mipmap-xxhdpi" to 144,
+    "mipmap-xxxhdpi" to 192,
+)
+val generateLauncherIcons by tasks.registering {
+    val iconB64 = layout.projectDirectory.file("icon.b64")
+    val resDir = layout.projectDirectory.dir("src/main/res")
+    inputs.file(iconB64)
+    outputs.files(launcherIconSizes.keys.map { resDir.file("$it/ic_launcher.png") })
+    doLast {
+        val pngBytes = java.util.Base64.getMimeDecoder()
+            .decode(iconB64.asFile.readText())
+        val source = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(pngBytes))
+            ?: throw GradleException("icon.b64 does not decode to a readable image")
+        for ((density, size) in launcherIconSizes) {
+            val scaled = java.awt.image.BufferedImage(
+                size, size, java.awt.image.BufferedImage.TYPE_INT_RGB,
+            )
+            val g = scaled.createGraphics()
+            g.setRenderingHint(
+                java.awt.RenderingHints.KEY_INTERPOLATION,
+                java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR,
+            )
+            g.drawImage(source, 0, 0, size, size, null)
+            g.dispose()
+            val outFile = resDir.file("$density/ic_launcher.png").asFile
+            outFile.parentFile.mkdirs()
+            javax.imageio.ImageIO.write(scaled, "png", outFile)
+        }
+    }
+}
+tasks.named("preBuild") {
+    dependsOn(generateLauncherIcons)
+}
+
 dependencies {
     // The Go core AAR. The yamabiko_core plugin compiles against it with
     // compileOnly (a library module cannot package a local .aar into itself),
