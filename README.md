@@ -1,72 +1,43 @@
-# Marmot Android
+# Zbasa
 
-<p align="center">
-  <img src="docs/icon.png" width="128" alt="Marmot icon">
-</p>
+tsubasa 协议的安卓客户端，fork 自 [jidori0527/marmot-android](https://github.com/jidori0527/marmot-android)。Flutter 界面 + Kotlin `VpnService`，TUN 数据包直送 gomobile 绑定的 Go 核心，不经 tun2socks、没有本地 SOCKS 中转。图标是双马尾土拨鼠。
 
-基于 [yamabiko](https://github.com/AFK-in-RL/yamabiko) 的安卓客户端。Flutter 界面 + Kotlin `VpnService`：TUN 的每个包直接送进 gomobile 绑定的 Go 核心（`mobile.StartTunnel` / `PacketFlow`），不经过 tun2socks，也没有本地 SOCKS 中转。
+## 与上游的差异
 
-![仪表盘](docs/screenshots/app-dashboard.png)
+- **核心升至 tsubasa 310.29**（线缆 v2，须与节点同代）：310 删除了 `nat` 包并收回 `TunMux`/`WriteFileAtomic`，本仓库 vendor 了旧 `nat` 包、移植了 `tunmux`/`writefile` 并移除已废弃的 `CCCompete`，适配细节都在代码里。
+- **分应用自动选择**：分应用代理页一键勾选常见需走隧道的已安装应用（含 Google Play 服务、服务框架与同步适配器等谷歌组件），与已有选择取并集。
+- **节点页改版**：名称完整显示、延迟徽标靠右、地址第二行；修复 IPv6 节点测不出延迟（探测未剥方括号）与失败不显示的问题；V6 地址显示去括号。
+- **固定签名**：CI 用固定 keystore 签名，每版同签名，可直接覆盖更新，不用卸载重装。
+- **Releases 自动发布**：Actions 构建完成后自动建 Release 并挂 APK 附件。
+- **改名换图标**：应用名 Zbasa，图标换双马尾土拨鼠。
 
-## 能做什么
-
-- **隧道**：走 [tsubasa](https://github.com/AFK-in-RL/tsubasa) 协议，专治丢包链路——FEC 前向纠错（线路长时间无丢包时修复包降到约 1/100）、4 路并发、QUIC / TLS 伪装、握手伪装（套 Chrome 的 QUIC / TLS 握手，rc.3 的 look）、端口跳跃（默认每 30 秒换一次端口）、MTU 可调。
-- **传输自动**：先起 UDP；8 秒没回应或发出去收不到回包，就切到 TCP/TLS 流；每 30 秒探一次 UDP，探通了切回。
-- **分流**：`规则模式` / `全局模式` 一键切换。域名规则（后缀 / 域名 / 关键词 → 直连 / 隧道 / 拦截 / 通道）+ 域名试查 + 最近判定 + 实时连接。常驻规则包：10 个 Loyalsoldier 列表（广告拦截 216,499、GFW 4,493、代理常用 26,858、国内域名直连 108,294、Apple / Google / iCloud / 内网 / GreatFire / 非中国 TLD，共 35.7 万条），首次打开自动下载、每天检查更新；国内网段 4,100+ 条直连，7 天自动更新。自定义规则集可从 URL 导入 YAML / Clash / dnsmasq / 纯域名 / IPv4 CIDR，支持按条开关、24h 刷新，出口可选直连 / 隧道 / 拦截。
-- **分应用代理**：不启用 / 仅选中 / 排除选中，从系统应用列表里勾；下次连接生效。
-- **流量账本**：流量页可切 日 / 周 / 月（账本保留 30 天明细）；今日流量、流量分布、域名排行（最多 200 条，带搜索）、应用排行、直连候选（一键「设为直连」）、直连节省、时段分布。
-- **多节点 / 订阅**：节点列表（选点、复制分享链接、编辑参数、左滑删除）、`tsubasa://` 链接导入、订阅 URL 拉取、节点测速（经隧道下载 10 MB）。
-- **外观**：浅色 / 深色 / 跟随系统；7 套配色；默认液体玻璃材质（呼吸光斑背景、毛玻璃卡片、悬浮玻璃底栏），「设计参数」可以现场调圆角、间距、字号、模糊、阴影、开关玻璃。
-- **省电**：连接空闲时 TUN 读循环用 poll() 睡眠（之前空转吃满一个核）；呼吸光斑只在屏幕上时跑（8 fps），退后台停表；退到后台停止轮询，熄屏时 VPN 服务里的循环放慢；安卓上每条上传流的发送缓冲封顶 1 MiB。
-- **吞吐**：TUN 读循环按批最多 128 包，一次 JNI 交给 Go 核心；前台 1 s 刷新，后台 15 s，仅降辅助心跳，数据面不降速。
-- **快捷设置**：Android 控制中心磁贴可直接开关 VPN；没有配置时自动打开 App。
-- **诊断**：诊断日志、域名试查、IP 归属查询（ip-api，可关）、检查更新（GitHub Releases）。
-
-## 截图
-
-| 仪表盘 | 流量 |
-| --- | --- |
-| ![仪表盘](docs/screenshots/app-dashboard.png) | ![流量](docs/screenshots/app-traffic.png) |
-| **代理** | **设置** |
-| ![代理](docs/screenshots/app-nodes.png) | ![设置](docs/screenshots/app-settings.png) |
+其余功能（分流规则、流量账本、多节点/订阅、液体玻璃外观、快捷设置磁贴等）与上游一致，见上游仓库说明。
 
 ## 下载安装
 
-- GitHub Releases：<https://github.com/jidori0527/marmot-android/releases>
-- 直链（把 `<版本>` 换成例如 `2.9.0`）：
-  - `https://dl.1122275.xyz/yamabiko-android-arm64-v8a-<版本>.apk` —— 绝大多数手机
-  - `https://dl.1122275.xyz/yamabiko-android-armeabi-v7a-<版本>.apk` —— 老 32 位机
-  - `https://dl.1122275.xyz/yamabiko-android-x86_64-<版本>.apk` —— 模拟器
-- 更新清单：`https://dl.1122275.xyz/yamabiko-android-update.json`
+到 [Releases](https://github.com/troublessh/marmot-android/releases) 下载最新 APK（arm64-v8a，绝大多数手机适用），直接安装即可；后续版本覆盖安装，配置不丢。需要 Android 7.0 及以上，首次连接会弹系统 VPN 授权。
 
-需要 Android 7.0 及以上（minSdk 24，targetSdk 36）。装好后第一次连接会弹系统的 VPN 授权。
+注意：与上游 Marmot 或早期 debug 签名版签名不同，从那些版本换过来需先卸载（备份节点链接），之后即可覆盖更新。应用内「检查更新」指向的仍是上游发布源，请忽略，更新以本仓库 Releases 为准。
 
-## 从源码构建
+## 构建
 
-需要 Go 1.27.3、JDK 17、Android SDK（platform 36、build-tools 36.0.0）、Flutter 3.50.x；`CGO_ENABLED=0`，不需要 NDK。
+构建走 GitHub Actions 的 `build-apk` workflow（手动触发）：装 Go/JDK/Flutter/Android SDK、绑 Go 核心 AAR、编 arm64 APK、上传 Artifact 并发布到 Releases，全程约 8 分钟。
 
-1. 构建 Go 核心 AAR（在仓库根目录）：
+固定签名通过仓库 Secrets 注入：workflow 把 `KEYSTORE_BASE64` 解码为 keystore 文件，`KEYSTORE_PASSWORD` / `KEY_PASSWORD` 经环境变量传给 Gradle 的 release 签名配置；未配置 Secrets 时自动回退 debug 签名（本地构建不受影响）。本地构建方法与上游相同，见上游 README。
 
-        mobile/trial/tool/build_android_core.sh
+## 使用概要
 
-2. 构建 APK：
+- **导入节点**：代理页点 +，粘贴 `tsubasa://` 分享链接或订阅 URL；节点须为 310 代核心（旧代节点连不上，先升级节点再换客户端）。
+- **传输模式**：默认 `auto`——先走 UDP，8 秒无回应或发包无回包时切 TCP/TLS 流，每 30 秒探一次 UDP、探通切回。也可手动指定 `udp` / `tcp`。
+- **分应用代理**：设置里选「仅选中」或「排除选中」，点「自动选择」一键勾常见应用，也可手动增删；改动下次连接生效。只有勾选应用进隧道时，谷歌组件靠自动选择一并勾入，推送与商店流量才会走隧道。
 
-        cd mobile/trial
-        flutter pub get
-        flutter build apk --release --split-per-abi
+## 致谢与许可证
 
-产物在 `build/app/outputs/flutter-apk/app-<abi>-release.apk`（arm64-v8a、armeabi-v7a、x86_64）。
+- 上游安卓客户端：[jidori0527/marmot-android](https://github.com/jidori0527/marmot-android)
+- 核心与桌面客户端：[AFK-in-RL/tsubasa](https://github.com/AFK-in-RL/tsubasa)、[AFK-in-RL/yamabiko](https://github.com/AFK-in-RL/yamabiko)
 
-## 代码在哪
+许可证为 [PolyForm Noncommercial License 1.0.0](LICENSE)，仅限非商业用途；上游要求的声明保留在 [NOTICE](NOTICE)，相对上游的改动说明见 [NOTICE.md](NOTICE.md)。
 
-- `mobile/trial/lib/` —— Flutter 界面：`main.dart`（四标签 + 悬浮底栏）、`pages/`（仪表盘 / 流量 / 代理 / 设置，以及分流规则、分应用代理、订阅等子页）、`app_state.dart`、`models.dart`、`theme.dart`、`design.dart`、`widgets.dart`、`glass.dart`。
-- `mobile/trial/android/` —— `YamabikoVpnService.kt`（TUN → 核心）、`MainActivity`。
-- `mobile/trial/packages/yamabiko_core/` —— Go 核心的 MethodChannel 桥。
-- `mobile/trial/tool/` —— AAR 构建脚本、更新清单脚本。
-- `internal/`、`cmd/`、`gui/` —— 上游 yamabiko 的共享核心与桌面面板，未改动。
+## 免责声明
 
-## 许可
-
-[PolyForm Noncommercial License 1.0.0](LICENSE)，与上游一致：仅限非商业用途。上游要求保留的声明在 [NOTICE](NOTICE)（`Required Notice: Copyright 2026 AFK-in-RL`）。本仓库相对上游改了什么见 [NOTICE.md](NOTICE.md)。
-
-上游核心的完整说明（配置、桌面面板、协议细节）在 [README.upstream.md](README.upstream.md)。
+本项目为个人自用 fork，按「现状」提供，不作任何担保。使用前请自行评估并遵守所在地法律法规；因使用本软件产生的任何后果由使用者自行承担。
