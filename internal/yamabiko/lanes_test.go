@@ -35,7 +35,7 @@ func TestALaneGoesByItsOwnExitOrNotAtAll(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	dev := &fakeDev{in: make(chan []byte, 16), out: make(chan []byte, 16)}
-	mux := relay.NewTunMuxOn(dev)
+	mux := newTunMux(dev)
 	go func() { _ = mux.Run(ctx) }()
 
 	port := mux.Port()
@@ -51,7 +51,7 @@ func TestALaneGoesByItsOwnExitOrNotAtAll(t *testing.T) {
 	built := func(name string) int { mu.Lock(); defer mu.Unlock(); return builds[name] }
 	answer := make(chan struct{})
 	l := newLiveClient(ctx, mux, []string{"tokyo", "osaka", "kobe", "nowhere"}, true, tokyo, port, stopA, "tokyo")
-	l.build = func(name string, p *relay.TunPort) (relay.Transport, int, error) {
+	l.build = func(name string, p *tunPort) (relay.Transport, int, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		r := &fakeRun{port: p, fail: name == "nowhere"}

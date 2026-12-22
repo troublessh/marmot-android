@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/AFK-in-RL/tsubasa/conf"
-	"github.com/AFK-in-RL/tsubasa/nat"
+	"github.com/AFK-in-RL/yamabiko/internal/nat"
 	"github.com/AFK-in-RL/tsubasa/netcfg"
 	"github.com/AFK-in-RL/tsubasa/relay"
 	"github.com/AFK-in-RL/tsubasa/streamconn"
@@ -335,7 +335,7 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	sys.routers = append(sys.routers, dr, streams)
 	go sys.pump(ctx)
 
-	mux := relay.NewTunMuxOn(sys)
+	mux := newTunMux(sys)
 	port := mux.Port()
 	mux.Activate(port)
 	muxEnded := make(chan error, 1)
@@ -348,10 +348,10 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	if sni := strings.TrimSpace(doc.Str("tcp-sni", "")); sni != "" {
 		tlsConf = streamconn.ClientTLSConfig(sni, insecure)
 	}
-	mkUDP := func(p *relay.TunPort) relay.Transport {
+	mkUDP := func(p *tunPort) relay.Transport {
 		return relay.NewPacketClient(p, addrs, cfg, keepalive)
 	}
-	mkTCP := func(p *relay.TunPort) relay.Transport {
+	mkTCP := func(p *tunPort) relay.Transport {
 		return relay.NewStreamPacketClient(p, relay.StreamDialer(addrs[0].String(), tlsConf), cfg)
 	}
 	// transport = auto: UDP first, TCP/TLS when UDP does not answer; the

@@ -190,7 +190,7 @@ func prepare(doc *conf.Doc, verbose bool) (*prepared, error) {
 		PSK: pskFor(pw), Win: win, MaxWire: doc.Int("mtu", 1452), Policy: pol, MaxRate: maxRate,
 		Calibrate: doc.Bool("calibrate", true),
 		FEC:       relay.FECConfig{Enabled: doc.Bool("fec.enabled", false), MaxGen: doc.Int("fec.gen", 16), MinRedundancy: doc.Int("fec.min", 0), ResidualTarget: doc.Float("fec.target", 0), HARQ: doc.Bool("fec.harq", true)},
-		CC:        doc.Bool("cc.enabled", false), CCCompete: doc.Bool("cc.compete", false),
+		CC:        doc.Bool("cc.enabled", false),
 		Obfs: doc.Bool("obfs.enabled", false), ObfsPrefix: doc.Str("obfs.prefix", "none"),
 		Look: configLook(doc), LookName: configLookName(doc),
 		Reorder:   doc.Bool("reorder", true),
@@ -465,8 +465,8 @@ func Main() {
 
 	// One reader of the device for every client this run will have: a move
 	// to another exit or node leaves the connections under way on the client
-	// they began on (relay.TunMux, liveClient).
-	mux := relay.NewTunMux(dev, cfg)
+	// they began on (tunMux, liveClient).
+	mux := newTunMux(relay.TunPacketIO(dev, cfg))
 	port := mux.Port()
 	mux.Activate(port)
 	go func() {

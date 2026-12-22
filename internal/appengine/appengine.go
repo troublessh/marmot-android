@@ -21,7 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/AFK-in-RL/tsubasa/nat"
+	"github.com/AFK-in-RL/yamabiko/internal/nat"
 	"github.com/AFK-in-RL/yamabiko/internal/approute"
 )
 

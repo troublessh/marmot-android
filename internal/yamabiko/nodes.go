@@ -298,7 +298,7 @@ func startOnNode(cfgPath, name string) (note string, code int, err error) {
 	if err != nil {
 		return "", http.StatusInternalServerError, fmt.Errorf("composed config invalid: %w", err)
 	}
-	if err := conf.WriteFileAtomic(cfgPath, []byte(toml), 0o600); err != nil {
+	if err := writeFileAtomic(cfgPath, []byte(toml), 0o600); err != nil {
 		return "", http.StatusInternalServerError, err
 	}
 	return fmt.Sprintf("yamabiko starts on %q the next time it starts", name), http.StatusAccepted, nil

@@ -109,7 +109,7 @@ func validateYamabikoDoc(d *conf.Doc) error {
 		PSK: make([]byte, crypto.PSKSize), // a stand-in: only the shape is checked here
 		Win: win, MaxWire: mtu, Policy: pol,
 		FEC: relay.FECConfig{Enabled: d.Bool("fec.enabled", false), MaxGen: fecGen, MinRedundancy: fecMin, ResidualTarget: fecTarget, HARQ: d.Bool("fec.harq", true)},
-		CC:  d.Bool("cc.enabled", false), CCCompete: d.Bool("cc.compete", false),
+		CC:  d.Bool("cc.enabled", false),
 		Obfs: d.Bool("obfs.enabled", false), ObfsPrefix: d.Str("obfs.prefix", "none"),
 		Look: configLook(d), LookName: configLookName(d),
 		Transport: relayTransportForYamabiko(tp),

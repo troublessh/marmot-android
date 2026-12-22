@@ -32,7 +32,7 @@ func (f *fakeDev) Close() error               { return nil }
 // fakeRun is a client: it reads its port, counting what it carries, until
 // stopped; Start fails when told to.
 type fakeRun struct {
-	port    *relay.TunPort
+	port    *tunPort
 	fail    bool
 	hold    chan struct{} // when set, Start waits for it to close: an exit that has not answered yet
 	carried atomic.Int64
@@ -99,7 +99,7 @@ func TestLiveClientMovesBeforeItBreaks(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	dev := &fakeDev{in: make(chan []byte, 16), out: make(chan []byte, 16)}
-	mux := relay.NewTunMuxOn(dev)
+	mux := newTunMux(dev)
 	go func() { _ = mux.Run(ctx) }()
 
 	port := mux.Port()
@@ -111,7 +111,7 @@ func TestLiveClientMovesBeforeItBreaks(t *testing.T) {
 	}
 	runs := map[string]*fakeRun{}
 	l := newLiveClient(ctx, mux, []string{"tokyo", "osaka", "nowhere"}, true, a, port, stopA, "tokyo")
-	l.build = func(name string, p *relay.TunPort) (relay.Transport, int, error) {
+	l.build = func(name string, p *tunPort) (relay.Transport, int, error) {
 		r := &fakeRun{port: p, fail: name == "nowhere"}
 		runs[name] = r
 		return r, 0, nil

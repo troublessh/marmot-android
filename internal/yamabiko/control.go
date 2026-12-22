@@ -440,7 +440,7 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 			// The write and the reload under one lock: two saves at once leave
 			// the desk on the rules of the file that won.
 			configMu.Lock()
-			err = conf.WriteFileAtomic(cfgPath, b, 0o600)
+			err = writeFileAtomic(cfgPath, b, 0o600)
 			note := ""
 			if err == nil {
 				note = reloadNames(d)
@@ -510,7 +510,7 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 				http.Error(w, "composed config invalid: "+err.Error(), http.StatusBadRequest)
 				return
 			}
-			if err := conf.WriteFileAtomic(cfgPath, []byte(toml), 0o600); err != nil {
+			if err := writeFileAtomic(cfgPath, []byte(toml), 0o600); err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
@@ -597,7 +597,7 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 			http.Error(w, "composed config invalid: "+err.Error(), http.StatusBadRequest)
 			return
 		}
-		if err := conf.WriteFileAtomic(cfgPath, []byte(toml), 0o600); err != nil {
+		if err := writeFileAtomic(cfgPath, []byte(toml), 0o600); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
