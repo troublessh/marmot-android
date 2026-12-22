@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   apk:
@@ -71,3 +71,12 @@ jobs:
           name: marmot-arm64-apk
           path: mobile/trial/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+      - name: publish to Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="zbasa-$(date -u +%Y%m%d-%H%M)"
+          cp mobile/trial/build/app/outputs/flutter-apk/app-release.apk "Zbasa-$TAG.apk"
+          gh release create "$TAG" "Zbasa-$TAG.apk" \
+            --title "Zbasa $TAG" \
+            --notes "自动构建 $TAG（commit ${{ github.sha }}）"
