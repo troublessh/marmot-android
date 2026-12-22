@@ -239,40 +239,55 @@ class _NodeRow extends StatelessWidget {
       child: InkWell(
         onTap: () => s.setActive(index),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+          padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                active ? Icons.check_circle : Icons.radio_button_unchecked,
-                size: 20,
-                color: active
-                    ? YamabikoColors.green
-                    : YamabikoColors.muted(context),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Icon(
+                  active ? Icons.check_circle : Icons.radio_button_unchecked,
+                  size: 20,
+                  color: active
+                      ? YamabikoColors.green
+                      : YamabikoColors.muted(context),
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // Name gets the full width and may wrap — never
+                    // truncated; latency sits at the right of the same
+                    // line as a badge so it is always fully visible.
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Flexible(
+                        Expanded(
                           child: Text(
                             '$flag ${n.name}',
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w600,
+                              height: 1.25,
                             ),
-                            overflow: TextOverflow.ellipsis,
+                            softWrap: true,
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        FeatureTag(tag, green: true),
+                        if (s.latency.containsKey(n.server)) ...[
+                          const SizedBox(width: 8),
+                          _LatencyChip(ms: latency),
+                        ],
                       ],
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 5),
+                    // Second line: look tag + address (address may
+                    // ellipsize; it is the least important text here).
                     Row(
                       children: [
+                        _LookTag(tag),
+                        const SizedBox(width: 8),
                         Flexible(
                           child: Text(
                             n.server,
@@ -284,17 +299,18 @@ class _NodeRow extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        if (s.latency.containsKey(n.server)) ...[
-                          const SizedBox(width: 8),
-                          _LatencyChip(ms: latency),
-                        ],
                       ],
                     ),
                   ],
                 ),
               ),
+              // Compact actions: 36px touch targets instead of the
+              // default 48, giving the name/address room to breathe.
               IconButton(
                 tooltip: '复制节点链接',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                 icon: Icon(
                   Icons.copy,
                   size: 18,
@@ -305,6 +321,9 @@ class _NodeRow extends StatelessWidget {
               ),
               IconButton(
                 tooltip: '编辑参数',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                 icon: Icon(
                   Icons.tune,
                   size: 18,
@@ -326,8 +345,35 @@ class _NodeRow extends StatelessWidget {
   }
 }
 
+/// The look tag (Chrome/TLS/QUIC), shrunk to sit on the address line
+/// without crowding the node name.
+class _LookTag extends StatelessWidget {
+  final String tag;
+  const _LookTag(this.tag);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: YamabikoColors.greenSoft,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        tag,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: YamabikoColors.green,
+        ),
+      ),
+    );
+  }
+}
+
 /// The round trip to a node, from [AppState.latency]: green under 120 ms,
-/// orange under 300, red beyond.
+/// orange under 300, red beyond. A pill badge so the number stays fully
+/// visible at the right of the name line.
 class _LatencyChip extends StatelessWidget {
   final int? ms;
   const _LatencyChip({required this.ms});
@@ -335,18 +381,25 @@ class _LatencyChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ms = this.ms;
-    if (ms == null) {
-      return Text(
-        '超时',
-        style: TextStyle(fontSize: 12, color: YamabikoColors.muted(context)),
-      );
-    }
-    final color = ms < 120
-        ? YamabikoColors.green
-        : (ms < 300 ? YamabikoColors.orange : YamabikoColors.red);
-    return Text(
-      '$ms ms',
-      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
+    final color = ms == null
+        ? YamabikoColors.muted(context)
+        : (ms < 120
+              ? YamabikoColors.green
+              : (ms < 300 ? YamabikoColors.orange : YamabikoColors.red));
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        ms == null ? '超时' : '$ms ms',
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
     );
   }
 }

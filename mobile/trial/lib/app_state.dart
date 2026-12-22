@@ -74,7 +74,11 @@ class AppState extends ChangeNotifier {
     _probing.add(server);
     final ms = await _rttMs(server);
     _probing.remove(server);
-    if (latency[server] != ms) {
+    // A null result (timeout) must still be recorded: latency[server]
+    // reads null both when missing and when probed-with-no-answer, so
+    // comparing values alone would leave failed probes unrecorded and
+    // the row would show no latency at all instead of 超时.
+    if (!latency.containsKey(server) || latency[server] != ms) {
       latency[server] = ms;
       notifyListeners();
     }
@@ -86,7 +90,14 @@ class AppState extends ChangeNotifier {
   /// trip) is asked first and the tunnel port stands in when there is none.
   static Future<int?> _rttMs(String server) async {
     final i = server.lastIndexOf(':');
-    final host = i > 0 ? server.substring(0, i) : server;
+    // IPv6 nodes are stored bracketed ("[2605:...]:46566"); the brackets
+    // are link syntax, not part of the address — Socket.connect would
+    // try to resolve "[2605:...]" as a hostname and fail, so every IPv6
+    // node probed as unreachable. Strip them (models.dart does the same
+    // when building links).
+    final host = (i > 0 ? server.substring(0, i) : server)
+        .replaceAll('[', '')
+        .replaceAll(']', '');
     final port = i > 0 ? int.tryParse(server.substring(i + 1)) ?? 15300 : 15300;
     final ssh = await _connectMs(host, 22);
     if (ssh != null) return ssh;
