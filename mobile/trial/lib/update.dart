@@ -4,14 +4,9 @@
 // package it downloads is checked before the system installer is asked to
 // install it.
 //
-// The file host serves a small manifest (what `tool/update_manifest.py`
-// writes at release time):
-//
-//   {"version": "2.0.17", "notes": "...",
-//    "apks": {"arm64-v8a": {"url": "...", "size": 30586247, "sha256": "..."}, ...}}
-//
-// GitHub's newest release is asked first; the host's manifest is the
-// fallback for when GitHub cannot be reached.
+// The newest GitHub release of troublessh/marmot-android is asked; its
+// zbasa-<version>-android-<abi>.apk assets carry the version and, via
+// GitHub's digest, the SHA-256.
 
 import 'dart:convert';
 import 'dart:io';
@@ -21,13 +16,9 @@ import 'package:yamabiko_core/yamabiko_core.dart';
 
 import 'theme.dart';
 
-/// The manifest the project's own file host serves (the fallback).
-const kUpdateManifestUrl =
-    'https://dl.1122275.xyz/yamabiko-android-update.json';
-
-/// The project's newest GitHub release, same packages, asked first.
+/// Zbasa's newest GitHub release.
 const kUpdateReleaseUrl =
-    'https://api.github.com/repos/jidori0527/marmot-android/releases/latest';
+    'https://api.github.com/repos/troublessh/marmot-android/releases/latest';
 
 class UpdateAsset {
   final String url;
@@ -67,54 +58,24 @@ int compareVersions(String a, String b) {
   return 0;
 }
 
-/// Parses the manifest served by the file host. Null when [text] is not one.
-UpdateInfo? parseManifest(String text) {
-  try {
-    final m = jsonDecode(text);
-    if (m is! Map) return null;
-    final version = m['version'];
-    final apks = m['apks'];
-    if (version is! String || apks is! Map) return null;
-    final out = <String, UpdateAsset>{};
-    apks.forEach((k, v) {
-      if (k is! String || v is! Map) return;
-      final url = v['url'];
-      final size = v['size'];
-      final sha = v['sha256'];
-      if (url is String && size is num) {
-        out[k] = UpdateAsset(
-          url: url,
-          size: size.toInt(),
-          sha256: sha is String ? sha : '',
-        );
-      }
-    });
-    if (out.isEmpty) return null;
-    return UpdateInfo(
-      version: version,
-      notes: (m['notes'] ?? '').toString(),
-      apks: out,
-    );
-  } catch (_) {
-    return null;
-  }
-}
-
-/// Parses GitHub's "latest release" answer: `tag_name` (v2.0.17), `body` as
-/// notes, and the `yamabiko-android-<abi>-<version>.apk` assets (GitHub puts
-/// each asset's SHA-256 in `digest`).
+/// Parses GitHub's "latest release" answer: `body` as notes and the
+/// `zbasa-<version>-android-<abi>.apk` assets (GitHub puts each asset's
+/// SHA-256 in `digest`).
 UpdateInfo? parseGithubRelease(String text) {
   try {
     final m = jsonDecode(text);
     if (m is! Map) return null;
-    final tag = m['tag_name'];
-    if (tag is! String || tag.isEmpty) return null;
-    final version = tag.startsWith('v') ? tag.substring(1) : tag;
+    // Asset names carry the version: zbasa-<version>-android-<abi>.apk
+    // (abi as arm64 / arm32 / x86_64). The release tag is a timestamp.
     final re = RegExp(
-      '^yamabiko-android-(arm64-v8a|armeabi-v7a|x86_64)-'
-      '${RegExp.escape(version)}'
-      r'\.apk$',
+      r'^zbasa-(\d+\.\d+\.\d+)-android-(arm64|arm32|x86_64)\.apk$',
     );
+    const abiNames = {
+      'arm64': 'arm64-v8a',
+      'arm32': 'armeabi-v7a',
+      'x86_64': 'x86_64',
+    };
+    var version = '';
     final out = <String, UpdateAsset>{};
     final assets = m['assets'];
     if (assets is List) {
@@ -131,7 +92,8 @@ UpdateInfo? parseGithubRelease(String text) {
         if (digest is String && digest.startsWith('sha256:')) {
           sha = digest.substring(7);
         }
-        out[hit.group(1)!] = UpdateAsset(
+        version = hit.group(1)!;
+        out[abiNames[hit.group(2)!]!] = UpdateAsset(
           url: url,
           size: size.toInt(),
           sha256: sha,
@@ -153,7 +115,7 @@ Future<String?> _get(Uri uri) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
   try {
     final req = await client.getUrl(uri).timeout(const Duration(seconds: 10));
-    req.headers.set('User-Agent', 'Yamabiko-Android/$kAppVersion');
+    req.headers.set('User-Agent', 'Zbasa/$kAppVersion');
     req.headers.set('Accept', 'application/json');
     final res = await req.close().timeout(const Duration(seconds: 10));
     if (res.statusCode != 200) return null;
@@ -168,19 +130,10 @@ Future<String?> _get(Uri uri) async {
   }
 }
 
-/// Looks for the newest release: GitHub's release answer first, the
-/// project's manifest after. Null when neither could be had.
+/// Looks for the newest release on GitHub. Null when it cannot be had.
 Future<UpdateInfo?> fetchUpdateInfo() async {
   final gh = await _get(Uri.parse(kUpdateReleaseUrl));
-  if (gh != null) {
-    final info = parseGithubRelease(gh);
-    if (info != null) return info;
-  }
-  final text = await _get(Uri.parse(kUpdateManifestUrl));
-  if (text != null) {
-    final info = parseManifest(text);
-    if (info != null) return info;
-  }
+  if (gh != null) return parseGithubRelease(gh);
   return null;
 }
 
@@ -205,7 +158,7 @@ Future<String> downloadUpdatePackage(
   if (cache.isEmpty) throw StateError('拿不到应用的缓存目录');
   final dir = Directory('$cache/updates');
   if (!await dir.exists()) await dir.create(recursive: true);
-  final file = File('${dir.path}/yamabiko-android-$abi-${info.version}.apk');
+  final file = File('${dir.path}/zbasa-${info.version}-$abi.apk');
 
   if (await file.exists()) {
     final ok = asset.sha256.isEmpty || await _sha256Of(file) == asset.sha256;
@@ -220,7 +173,7 @@ Future<String> downloadUpdatePackage(
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
   try {
     final req = await client.getUrl(Uri.parse(asset.url));
-    req.headers.set('User-Agent', 'Yamabiko-Android/$kAppVersion');
+    req.headers.set('User-Agent', 'Zbasa/$kAppVersion');
     final res = await req.close();
     if (res.statusCode != 200) {
       throw StateError('下载失败：HTTP ${res.statusCode}');
