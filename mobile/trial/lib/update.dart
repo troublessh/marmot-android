@@ -216,46 +216,56 @@ Future<String> downloadUpdatePackage(
   }
 
   final part = File('${file.path}.part');
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-  try {
-    final req = await client.getUrl(Uri.parse(asset.url));
-    req.headers.set('User-Agent', 'Zbasa/$kAppVersion');
-    final res = await req.close();
-    if (res.statusCode != 200) {
-      throw StateError('下载失败：HTTP ${res.statusCode}');
-    }
-    final total = res.contentLength > 0 ? res.contentLength : asset.size;
-    var got = 0;
-    final sink = part.openWrite();
+  // Direct GitHub first, then public mirrors; the SHA-256 check below
+  // keeps a mirror from serving anything but the real package.
+  final urls = [
+    asset.url,
+    'https://gh-proxy.com/${asset.url}',
+    'https://ghfast.top/${asset.url}',
+  ];
+  Object? lastError;
+  for (final url in urls) {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
     try {
-      await for (final chunk in res) {
-        sink.add(chunk);
-        got += chunk.length;
-        onProgress(got, total);
+      final req = await client.getUrl(Uri.parse(url));
+      req.headers.set('User-Agent', 'Zbasa/$kAppVersion');
+      final res = await req.close();
+      if (res.statusCode != 200) {
+        throw StateError('下载失败：HTTP ${res.statusCode}');
       }
+      final total = res.contentLength > 0 ? res.contentLength : asset.size;
+      var got = 0;
+      final sink = part.openWrite();
+      try {
+        await for (final chunk in res) {
+          sink.add(chunk);
+          got += chunk.length;
+          onProgress(got, total);
+        }
+      } finally {
+        await sink.flush();
+        await sink.close();
+      }
+      if (asset.size > 0 && got != asset.size) {
+        throw StateError('下载不完整：$got / ${asset.size} 字节');
+      }
+      if (asset.sha256.isNotEmpty) {
+        final digest = await _sha256Of(part);
+        if (digest != asset.sha256) {
+          throw StateError('安装包校验不符，请重试');
+        }
+      }
+      await part.rename(file.path);
+      return file.path;
+    } catch (e) {
+      lastError = e;
+      try {
+        if (await part.exists()) await part.delete();
+      } catch (_) {}
     } finally {
-      await sink.flush();
-      await sink.close();
+      client.close(force: true);
     }
-    if (asset.size > 0 && got != asset.size) {
-      await part.delete();
-      throw StateError('下载不完整：$got / ${asset.size} 字节');
-    }
-    if (asset.sha256.isNotEmpty) {
-      final digest = await _sha256Of(part);
-      if (digest != asset.sha256) {
-        await part.delete();
-        throw StateError('安装包校验不符，请重试');
-      }
-    }
-    await part.rename(file.path);
-    return file.path;
-  } catch (e) {
-    try {
-      if (await part.exists()) await part.delete();
-    } catch (_) {}
-    rethrow;
-  } finally {
-    client.close(force: true);
   }
+  throw lastError ?? StateError('下载失败');
 }
