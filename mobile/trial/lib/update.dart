@@ -23,7 +23,8 @@ const kUpdateReleaseUrl =
 /// Fallback manifest (update.json in the repo, served via jsDelivr) for
 /// networks where api.github.com cannot be reached directly — the app's
 /// own traffic does not go through its tunnel.
-const kUpdateManifestUrl =
+const kUpdateManifestUrl = 'https://zbasa.abraced.com/update.json';
+const kUpdateManifestMirrorUrl =
     'https://cdn.jsdelivr.net/gh/troublessh/marmot-android@main/update.json';
 
 class UpdateAsset {
@@ -173,13 +174,16 @@ Future<String?> _get(Uri uri) async {
 /// Looks for the newest release: GitHub first, the jsDelivr manifest
 /// after. Null when neither could be had.
 Future<UpdateInfo?> fetchUpdateInfo() async {
-  final gh = await _get(Uri.parse(kUpdateReleaseUrl));
-  if (gh != null) {
-    final info = parseGithubRelease(gh);
-    if (info != null) return info;
+  // Own download host first: it is reachable where GitHub/jsDelivr are not.
+  for (final url in [kUpdateManifestUrl, kUpdateManifestMirrorUrl]) {
+    final text = await _get(Uri.parse(url));
+    if (text != null) {
+      final info = parseManifest(text);
+      if (info != null) return info;
+    }
   }
-  final text = await _get(Uri.parse(kUpdateManifestUrl));
-  if (text != null) return parseManifest(text);
+  final gh = await _get(Uri.parse(kUpdateReleaseUrl));
+  if (gh != null) return parseGithubRelease(gh);
   return null;
 }
 
