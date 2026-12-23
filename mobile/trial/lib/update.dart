@@ -218,10 +218,13 @@ Future<String> downloadUpdatePackage(
   final part = File('${file.path}.part');
   // Direct GitHub first, then public mirrors; the SHA-256 check below
   // keeps a mirror from serving anything but the real package.
+  final ghUrl = 'https://github.com/troublessh/marmot-android/releases/'
+      'latest/download/zbasa-${info.version}-android-arm64.apk';
   final urls = [
     asset.url,
-    'https://gh-proxy.com/${asset.url}',
-    'https://ghfast.top/${asset.url}',
+    if (asset.url != ghUrl) ghUrl,
+    'https://gh-proxy.com/$ghUrl',
+    'https://ghfast.top/$ghUrl',
   ];
   Object? lastError;
   for (final url in urls) {
