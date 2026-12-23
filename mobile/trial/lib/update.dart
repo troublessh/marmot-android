@@ -20,6 +20,12 @@ import 'theme.dart';
 const kUpdateReleaseUrl =
     'https://api.github.com/repos/troublessh/marmot-android/releases/latest';
 
+/// Fallback manifest (update.json in the repo, served via jsDelivr) for
+/// networks where api.github.com cannot be reached directly — the app's
+/// own traffic does not go through its tunnel.
+const kUpdateManifestUrl =
+    'https://cdn.jsdelivr.net/gh/troublessh/marmot-android@main/update.json';
+
 class UpdateAsset {
   final String url;
   final int size;
@@ -56,6 +62,40 @@ int compareVersions(String a, String b) {
     if (x != y) return x > y ? 1 : -1;
   }
   return 0;
+}
+
+
+/// Parses the fallback manifest (update.json). Null when [text] is not one.
+UpdateInfo? parseManifest(String text) {
+  try {
+    final m = jsonDecode(text);
+    if (m is! Map) return null;
+    final version = m['version'];
+    final apks = m['apks'];
+    if (version is! String || apks is! Map) return null;
+    final out = <String, UpdateAsset>{};
+    apks.forEach((k, v) {
+      if (k is! String || v is! Map) return;
+      final url = v['url'];
+      final size = v['size'];
+      final sha = v['sha256'];
+      if (url is String && size is num) {
+        out[k] = UpdateAsset(
+          url: url,
+          size: size.toInt(),
+          sha256: sha is String ? sha : '',
+        );
+      }
+    });
+    if (out.isEmpty) return null;
+    return UpdateInfo(
+      version: version,
+      notes: (m['notes'] ?? '').toString(),
+      apks: out,
+    );
+  } catch (_) {
+    return null;
+  }
 }
 
 /// Parses GitHub's "latest release" answer: `body` as notes and the
@@ -130,10 +170,16 @@ Future<String?> _get(Uri uri) async {
   }
 }
 
-/// Looks for the newest release on GitHub. Null when it cannot be had.
+/// Looks for the newest release: GitHub first, the jsDelivr manifest
+/// after. Null when neither could be had.
 Future<UpdateInfo?> fetchUpdateInfo() async {
   final gh = await _get(Uri.parse(kUpdateReleaseUrl));
-  if (gh != null) return parseGithubRelease(gh);
+  if (gh != null) {
+    final info = parseGithubRelease(gh);
+    if (info != null) return info;
+  }
+  final text = await _get(Uri.parse(kUpdateManifestUrl));
+  if (text != null) return parseManifest(text);
   return null;
 }
 
