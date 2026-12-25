@@ -4,6 +4,7 @@ package yamabiko
 
 import (
 	"fmt"
+	"log"
 	"net/netip"
 	"sort"
 	"strings"
@@ -199,10 +200,14 @@ type laneRouting struct {
 // appLaneCounters counts the application-lane callback's answers. A run
 // whose appLane was never reached -- the binding dropped it -- shows calls
 // at zero, which is how that failure is told from "no application pinned".
+// streamHits is the hits among them that the stream router asked about, at
+// a new flow's first packet: a pinned application's TCP goes as streams, so
+// hits without streamHits would say the streams never asked whose it was.
 type appLaneCounters struct {
-	calls atomic.Uint64 // packets asked about
-	hits  atomic.Uint64 // answered with a lane
-	empty atomic.Uint64 // answered with none
+	calls      atomic.Uint64 // packets asked about
+	hits       atomic.Uint64 // answered with a lane
+	empty      atomic.Uint64 // answered with none
+	streamHits atomic.Uint64 // hits the stream router asked about
 }
 
 // setAppLane gives the routing its application-lane callback and the
@@ -215,20 +220,33 @@ func (r *laneRouting) setAppLane(fn func(pkt []byte) string) {
 	}
 }
 
+// askAppLane is the application part of ofPacket alone: the lane of the
+// application that sent pkt, or "", counted either way. stream: the stream
+// router is asking, at a new flow's first packet, before it takes the flow
+// out of the packets place would have asked about.
+func (r *laneRouting) askAppLane(pkt []byte, stream bool) string {
+	if r == nil || r.appLane == nil {
+		return ""
+	}
+	lane := r.appLane(pkt)
+	if r.counters != nil {
+		r.counters.calls.Add(1)
+		switch {
+		case lane == "":
+			r.counters.empty.Add(1)
+		case stream && r.counters.streamHits.Add(1) == 1:
+			r.counters.hits.Add(1)
+			log.Printf("yamabiko: app lane %q first hit on a stream flow; a pinned application's streams open by its lane", lane)
+		default:
+			r.counters.hits.Add(1)
+		}
+	}
+	return lane
+}
+
 func (r *laneRouting) ofPacket(pkt []byte) string {
-	if r.appLane != nil {
-		lane := r.appLane(pkt)
-		if r.counters != nil {
-			r.counters.calls.Add(1)
-			if lane != "" {
-				r.counters.hits.Add(1)
-			} else {
-				r.counters.empty.Add(1)
-			}
-		}
-		if lane != "" {
-			return lane
-		}
+	if lane := r.askAppLane(pkt, false); lane != "" {
+		return lane
 	}
 	if r.desk != nil {
 		if lane := r.desk.Lane(pkt); lane != "" {

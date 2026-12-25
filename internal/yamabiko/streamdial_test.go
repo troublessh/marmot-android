@@ -82,18 +82,18 @@ func TestTheAdaptersOwnNetworkGoesAsPackets(t *testing.T) {
 	r := newStreamRouter(nil, true, false)
 	r.setOpener(&fakeOpener{avail: true})
 	r.own = netip.MustParsePrefix("10.9.0.0/24")
-	if r.available(false, netip.MustParseAddr("10.9.0.3")) {
+	if r.available(false, netip.MustParseAddr("10.9.0.3"), "") {
 		t.Fatal("a connection to the adapter's own network would go as a stream")
 	}
-	if !r.available(false, netip.MustParseAddr("192.0.2.1")) {
+	if !r.available(false, netip.MustParseAddr("192.0.2.1"), "") {
 		t.Fatal("a connection beyond the adapter's network would not go as a stream")
 	}
 	// Its IPv6 network too, where IPv6 is carried.
-	if !r.available(false, netip.MustParseAddr("fd09::3")) {
+	if !r.available(false, netip.MustParseAddr("fd09::3"), "") {
 		t.Fatal("with no IPv6 network of the adapter's, a connection to an IPv6 address would not go as a stream")
 	}
 	r.own6 = netip.MustParsePrefix("fd09::/64")
-	if r.available(false, netip.MustParseAddr("fd09::3")) || !r.available(false, netip.MustParseAddr("2001:db8::1")) {
+	if r.available(false, netip.MustParseAddr("fd09::3"), "") || !r.available(false, netip.MustParseAddr("2001:db8::1"), "") {
 		t.Fatal("the adapter's IPv6 network is not what goes as packets")
 	}
 }

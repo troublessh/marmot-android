@@ -304,7 +304,7 @@ func TestAppLanesControlEndpoint(t *testing.T) {
 	}
 	code, m = do(http.MethodGet, "/status", "")
 	stats, _ := m["app_lane"].(map[string]any)
-	if code != http.StatusOK || stats["calls"] != float64(1) || stats["hits"] != float64(1) || stats["fallback"] != float64(1) {
-		t.Fatalf("GET /status app_lane: %d %v, want calls/hits/fallback 1/1/1", code, m["app_lane"])
+	if code != http.StatusOK || stats["calls"] != float64(1) || stats["hits"] != float64(1) || stats["stream_hits"] != float64(0) || stats["fallback"] != float64(1) {
+		t.Fatalf("GET /status app_lane: %d %v, want calls/hits/stream_hits/fallback 1/1/0/1", code, m["app_lane"])
 	}
 }

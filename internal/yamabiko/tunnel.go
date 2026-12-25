@@ -424,6 +424,7 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 			live.moved = func(string) { desk.DropAnswers() }
 		}
 		live.setLanes(lanes, routing)
+		streams.setLaneRouting(routing) // a pinned application's streams open by its lane, as its packets go by it
 		mux.Place(live.place)
 		for _, name := range laneNames(lanes) {
 			log.Printf("yamabiko: lane %q is set to %q", name, lanes[name])

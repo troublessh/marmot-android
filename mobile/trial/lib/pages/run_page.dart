@@ -1,10 +1,12 @@
 // Yamabiko Android client — the 状态 (status) page.
 //
-// Two sections: 主节点 — the main node's card (big flag, name, address,
-// state pill, feature tags, the connect / disconnect button), 网络速度,
-// 节点测速, 出站模式, 配置, and 链路详情 folded away until asked for — and
-// 分流节点, the per-app pinned-node card (AppNodeCard), which shows its
-// own connection state. 流量 lives in its own tab.
+// Order down the page: 主节点 — the main node's card (big flag, name,
+// address, state pill, feature tags, the connect / disconnect button),
+// 出站模式, 配置, and 链路详情 folded away until asked for — then 分流节点,
+// the per-app pinned-node card (AppNodeCard), which shows its own
+// connection state, and finally 网络速度 and 节点测速: the speed cards sit
+// below the split nodes, not between the main node and them. 流量 lives
+// in its own tab.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -125,8 +127,6 @@ class _RunPageState extends State<RunPage> {
           _StatusCard(s: s, stats: stats, node: node),
           if (s.conn == ConnState.error && s.lastError.isNotEmpty)
             _ErrorCard(s: s),
-          _SpeedCard(s: s),
-          _SpeedTestCard(s: s),
           // Not const: it reads AppState in build, and a const widget is
           // skipped on rebuild, which left it showing stale state.
           _OutboundCard(),
@@ -149,13 +149,20 @@ class _RunPageState extends State<RunPage> {
           ],
         ],
         // ---- 分流节点 ----
-        // The per-app pinned nodes, with their own connection state.
-        // Kept visible even with no main node: AppNodeCard handles the
-        // empty case itself, and the pins are independent of which node
-        // is the main one. Not const for the same reason as above (it
-        // also listens to AppState itself).
+        // The per-app pinned nodes, with their own connection state,
+        // right under the main node's own cards. Kept visible even with
+        // no main node: AppNodeCard handles the empty case itself, and
+        // the pins are independent of which node is the main one. Not
+        // const for the same reason as above (it also listens to
+        // AppState itself).
         const _SectionTitle('分流节点'),
         AppNodeCard(),
+        // Speed last: 网络速度 and 节点测速 are reference numbers, so they
+        // sit below the split nodes instead of pushing them down.
+        if (node != null) ...[
+          _SpeedCard(s: s),
+          _SpeedTestCard(s: s),
+        ],
       ],
     );
   }

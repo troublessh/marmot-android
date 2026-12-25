@@ -567,6 +567,7 @@ func Main() {
 			live.moved = func(string) { desk.DropAnswers() } // asked from the lane's old exit
 		}
 		live.setLanes(lanes, routing)
+		streams.setLaneRouting(routing) // no application-lane callback on a desktop: flows go as they did
 		mux.Place(live.place)
 		for _, name := range laneNames(lanes) {
 			log.Printf("yamabiko: lane %q is set to %q", name, lanes[name])

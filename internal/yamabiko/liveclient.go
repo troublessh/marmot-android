@@ -317,7 +317,7 @@ func (l *liveClient) setLanes(lanes map[string]string, routing *laneRouting) {
 // a new lane's client brought up beside the others. The config's lanes, the
 // default lane, and the routing (the callback, the network rules, the names
 // desk) are untouched. Until a lane's node answers its connections go by the
-// default lane (place, runTo), so a hot update never black-holes an
+// default lane (place, runToLane), so a hot update never black-holes an
 // application, and a lane set to a node the config has not is accepted the
 // same way, closed and falling back, for the status to explain.
 func (l *liveClient) setAppLanes(lanes map[string]string) error {
@@ -629,9 +629,9 @@ func (l *liveClient) place(pkt []byte) (*tunPort, bool) {
 	return nil, true
 }
 
-// runTo is the client a connection to addr ("ip:port") goes by. A closed
-// application lane falls back to the default lane's client, as in place; a
-// closed config lane is refused.
+// runTo is the client a connection to addr ("ip:port") goes by, by the lane
+// of its destination. A closed application lane falls back to the default
+// lane's client, as in place; a closed config lane is refused.
 func (l *liveClient) runTo(addr string) (*liveRun, error) {
 	lane := defaultLane
 	if routing := l.routing.Load(); routing != nil {
@@ -641,6 +641,27 @@ func (l *liveClient) runTo(addr string) (*liveRun, error) {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return l.runForLaneLocked(lane)
+}
+
+// runToLane is runTo for a connection whose lane is already known -- a
+// pinned application's, named at its flow's first packet by the stream
+// router -- which stands over the lane of its destination, as in place: a
+// closed application lane falls back to the default lane, never to the
+// config lane its destination would have named, and a closed config lane
+// is refused. No lane is runTo's: the destination decides.
+func (l *liveClient) runToLane(lane, addr string) (*liveRun, error) {
+	if lane == defaultLane {
+		return l.runTo(addr)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.runForLaneLocked(lane)
+}
+
+// runForLaneLocked is the client that has lane's new connections, with
+// place's fallback and refusal. The caller holds l.mu.
+func (l *liveClient) runForLaneLocked(lane string) (*liveRun, error) {
 	if r := l.at[lane]; r != nil {
 		return r, nil
 	}
@@ -667,10 +688,11 @@ func (l *liveClient) noteFallbackLocked(lane string) {
 // appLaneView is the application lanes' diagnostics, for the control plane:
 // what the callback answered, and how much fell back to the default lane.
 type appLaneView struct {
-	Calls    uint64 `json:"calls"`    // packets the callback was asked about
-	Hits     uint64 `json:"hits"`     // answered with a lane
-	Empty    uint64 `json:"empty"`    // answered with none
-	Fallback uint64 `json:"fallback"` // connections of a closed application lane sent by the default lane
+	Calls      uint64 `json:"calls"`       // packets the callback was asked about
+	Hits       uint64 `json:"hits"`        // answered with a lane
+	Empty      uint64 `json:"empty"`       // answered with none
+	StreamHits uint64 `json:"stream_hits"` // hits the stream router asked about, at a flow's first packet
+	Fallback   uint64 `json:"fallback"`    // connections of a closed application lane sent by the default lane
 }
 
 // appLaneStats is appLaneView as it stands; false where this run has no
@@ -685,6 +707,7 @@ func (l *liveClient) appLaneStats() (appLaneView, bool) {
 		v.Calls = routing.counters.calls.Load()
 		v.Hits = routing.counters.hits.Load()
 		v.Empty = routing.counters.empty.Load()
+		v.StreamHits = routing.counters.streamHits.Load()
 	}
 	l.mu.Lock()
 	v.Fallback = l.fallbackTotal
@@ -815,8 +838,37 @@ func (l *liveClient) openerTo(addr netip.Addr) relay.Transport {
 	return r.t
 }
 
+// openerToLane is openerTo for a connection whose lane is already known
+// (runToLane): the lane's client, or for a closed application lane the
+// default lane's, which is where its stream would open; nil where there is
+// none, a closed config lane's, and the connection goes on as a packet, to
+// be refused there. It only looks: the fallback is counted where the
+// connection is opened (runToLane) or placed (place), not here, where the
+// stream router is still deciding whether it goes as a stream at all.
+func (l *liveClient) openerToLane(lane string, addr netip.Addr) relay.Transport {
+	if lane == defaultLane {
+		return l.openerTo(addr)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if r := l.at[lane]; r != nil {
+		return r.t
+	}
+	if isAppLane(lane) {
+		if r := l.at[defaultLane]; r != nil {
+			return r.t
+		}
+	}
+	return nil
+}
+
 func (l *liveClient) OpenStream(addr string) (net.Conn, error) {
-	r, err := l.runTo(addr)
+	return l.OpenStreamLane(defaultLane, addr)
+}
+
+// OpenStreamLane opens a stream to addr by lane's client (runToLane).
+func (l *liveClient) OpenStreamLane(lane, addr string) (net.Conn, error) {
+	r, err := l.runToLane(lane, addr)
 	if err != nil {
 		return nil, err
 	}
@@ -832,7 +884,12 @@ func (l *liveClient) DatagramsAvailable() bool {
 }
 
 func (l *liveClient) OpenUDP(addr string) (relay.DatagramFlow, error) {
-	r, err := l.runTo(addr)
+	return l.OpenUDPLane(defaultLane, addr)
+}
+
+// OpenUDPLane opens a datagram flow to addr by lane's client (runToLane).
+func (l *liveClient) OpenUDPLane(lane, addr string) (relay.DatagramFlow, error) {
+	r, err := l.runToLane(lane, addr)
 	if err != nil {
 		return nil, err
 	}

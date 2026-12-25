@@ -201,6 +201,19 @@ _Country _detectCountry(String nodeName) {
     }
     first = false;
   }
+
+  // 3) Oracle's A1 shape (Oracle-A1, a1-osaka): the user's A1 lives in
+  //    Osaka, but a bare "a1" says nothing on its own, so it only
+  //    counts next to oracle/osaka. Last, so an explicit place or code
+  //    in the name (Oracle-A1-HK) still wins. geo.dart has the same
+  //    rule; keep the two in step.
+  final tokens = {
+    for (final m in RegExp(r'[a-z]+[0-9]*').allMatches(lower)) m.group(0)!,
+  };
+  if (tokens.contains('a1') &&
+      (tokens.contains('oracle') || tokens.contains('osaka'))) {
+    return _countries.firstWhere((c) => c.code == 'JP');
+  }
   return _otherCountry;
 }
 
@@ -271,9 +284,34 @@ class _AppInfo {
   const _AppInfo(this.package, this.label, this.icon);
 }
 
+/// Installed apps, loaded once per process and kept resident: the
+/// dashboard card is recycled by its ListView, and re-running the async
+/// enumeration on every rebuild left _apps empty for ~1s, flashing the
+/// letter placeholder over every pinned icon. The card and the 选应用
+/// sheet share this cache; once it is warm both seed synchronously.
+List<_AppInfo>? _appsCache;
+Map<String, _AppInfo>? _appsByPackageCache;
+Future<List<_AppInfo>>? _appsFuture;
+
+Future<List<_AppInfo>> _loadApps() {
+  final cached = _appsCache;
+  if (cached != null) return Future.value(cached);
+  return _appsFuture ??= _fetchApps().then((list) {
+    if (list.isNotEmpty) {
+      _appsCache = list;
+      _appsByPackageCache = {for (final a in list) a.package: a};
+    } else {
+      // A failed/empty enumeration is not cached, so the next open
+      // retries instead of showing placeholders for the whole session.
+      _appsFuture = null;
+    }
+    return list;
+  });
+}
+
 /// Loads installed apps the same way 分应用代理 does (package/label/icon,
 /// de-duplicated by package).
-Future<List<_AppInfo>> _loadApps() async {
+Future<List<_AppInfo>> _fetchApps() async {
   try {
     final raw = await YamabikoCore.listApps();
     final list = (jsonDecode(raw) as List)
@@ -379,28 +417,44 @@ class _AppIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (app.icon.isNotEmpty) {
-      final f = File(app.icon);
-      if (f.existsSync()) {
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: Image.file(f, width: size, height: size, fit: BoxFit.cover),
-        );
-      }
-    }
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final letter = app.label.isEmpty ? '?' : app.label.substring(0, 1);
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: (dark ? Colors.white : Colors.black).withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Text(
-        letter,
-        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+    // Letter placeholder, only for an app with no icon file (or one
+    // that fails to load) — never while the real icon is on its way.
+    Widget letterTile() {
+      final letter = app.label.isEmpty ? '?' : app.label.substring(0, 1);
+      return Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: (dark ? Colors.white : Colors.black).withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          letter,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+      );
+    }
+
+    if (app.icon.isEmpty) return letterTile();
+    // No existsSync in build (a stat per icon per rebuild); a missing
+    // file falls back through errorBuilder instead. cacheWidth pins
+    // the decode to the displayed size, so a recycled tile reuses the
+    // exact ImageCache entry and gaplessPlayback keeps the old frame
+    // up until the new one is ready — no placeholder flash.
+    final px = (size * MediaQuery.devicePixelRatioOf(context)).round();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: Image.file(
+        File(app.icon),
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        cacheWidth: px,
+        cacheHeight: px,
+        errorBuilder: (context, error, stackTrace) => letterTile(),
       ),
     );
   }
@@ -441,8 +495,10 @@ class AppNodeCard extends StatefulWidget {
 }
 
 class _AppNodeCardState extends State<AppNodeCard> {
-  // package → app, for labels/icons of pinned rows; loaded once.
-  Map<String, _AppInfo> _apps = {};
+  // package → app, for labels/icons of pinned rows. Seeded from the
+  // process-wide cache so a ListView-recycled card paints real icons
+  // on its first frame instead of letter placeholders.
+  Map<String, _AppInfo> _apps = _appsByPackageCache ?? {};
 
   // Many pinned apps fold instead of stretching the dashboard (a nested
   // scroll area inside the page's ListView would trap the gesture):
@@ -454,6 +510,7 @@ class _AppNodeCardState extends State<AppNodeCard> {
   @override
   void initState() {
     super.initState();
+    if (_appsByPackageCache != null) return; // warm cache, already seeded
     _loadApps().then((list) {
       if (!mounted) return;
       setState(() => _apps = {for (final a in list) a.package: a});
@@ -925,13 +982,16 @@ class _PickAppSheet extends StatefulWidget {
 }
 
 class _PickAppSheetState extends State<_PickAppSheet> {
-  List<_AppInfo> _apps = [];
-  bool _loading = true;
+  // Same shared cache as the card: a warm cache opens with the list
+  // (and its icons) already there, no spinner round-trip.
+  List<_AppInfo> _apps = _appsCache ?? [];
+  bool _loading = _appsCache == null;
   String _query = '';
 
   @override
   void initState() {
     super.initState();
+    if (_appsCache != null) return;
     _loadApps().then((list) {
       if (!mounted) return;
       setState(() {

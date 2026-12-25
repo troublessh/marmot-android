@@ -6,8 +6,10 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"log"
 	"net"
 	"net/netip"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -36,14 +38,25 @@ import (
 // ICMP and IPv6 with extension headers are the tunnel's as before; so are
 // TCP and UDP when the config says (streams.tcp, streams.udp). It is the last
 // router in the chain, so it only sees what the others leave for the tunnel.
+//
+// A pinned application's lane is asked about at that first packet too, as
+// place asks about a packet's: a flow taken here never reaches place, so
+// without asking, its stream would open by the lane of its destination --
+// the default lane, for most of the web -- and the pin would do nothing for
+// the TCP it was made for. The lane is kept with the flow, and the stream
+// opens by it when the engine dials (DialFlow).
 type streamRouter struct {
 	opener atomic.Pointer[openerBox] // set once the client exists
-	engine injector
-	tcp    bool // TCP goes as streams
-	udp    bool // UDP goes as datagrams on streams
-	meter  *traffic.Meter
-	own    netip.Prefix // the adapter's network: what is for it goes as packets, from this end's own address
-	own6   netip.Prefix // and its IPv6 one, where IPv6 is carried
+	// laneRouting, where the system can say whose a packet is, is asked
+	// whose a new flow is (laneRouting.askAppLane). Nil, or no callback in
+	// it: no per-application lanes, as before.
+	laneRouting atomic.Pointer[laneRouting]
+	engine      injector
+	tcp         bool // TCP goes as streams
+	udp         bool // UDP goes as datagrams on streams
+	meter       *traffic.Meter
+	own         netip.Prefix // the adapter's network: what is for it goes as packets, from this end's own address
+	own6        netip.Prefix // and its IPv6 one, where IPv6 is carried
 
 	mu        sync.Mutex
 	flows     map[flowKey]*flowState
@@ -64,6 +77,9 @@ type flowState struct {
 	stream  bool
 	closing bool
 	last    time.Time
+	// lane is the application lane its first packet was pinned to, or "":
+	// the stream opens by it (DialFlow), over the lane of its destination.
+	lane string
 }
 
 // datagramOpener is a transport that carries UDP as datagrams on streams.
@@ -91,23 +107,63 @@ func newStreamRouter(engine injector, tcp, udp bool) *streamRouter {
 // setOpener gives the router the client that opens streams.
 func (r *streamRouter) setOpener(o streamOpener) { r.opener.Store(&openerBox{o}) }
 
+// setLaneRouting gives the router the routing to ask whose a new flow is.
+// A config reload replaces the routing around the same application-lane
+// callback and counters (liveClient.setLanes carries both over), so the
+// routing given here goes on answering as the new one would.
+func (r *streamRouter) setLaneRouting(routing *laneRouting) {
+	r.laneRouting.Store(routing)
+	if routing != nil && routing.appLane != nil {
+		log.Print("yamabiko: per-application lanes apply to streams: a pinned application's new connections open by its lane")
+	}
+}
+
+// appLaneOf is the lane of the application that sent a new flow's first
+// packet, or "" where none is pinned, or none can be told.
+func (r *streamRouter) appLaneOf(pkt []byte) string {
+	return r.laneRouting.Load().askAppLane(pkt, true)
+}
+
 // placedOpener is an opener with more than one client behind it: openerTo is
 // the one a connection to addr goes by, nil when there is none to carry it.
 type placedOpener interface {
 	openerTo(addr netip.Addr) relay.Transport
 }
 
+// laneOpener is an opener that opens by a lane already known: openerToLane
+// is the client that would carry a connection of the lane to addr -- the
+// default lane's, for a closed application lane -- nil where there is none.
+type laneOpener interface {
+	openerToLane(lane string, addr netip.Addr) relay.Transport
+	OpenStreamLane(lane, addr string) (net.Conn, error)
+	OpenUDPLane(lane, addr string) (relay.DatagramFlow, error)
+}
+
 // available says whether a new connection to dst goes as a stream: whether
-// the client that has it carries them.
-func (r *streamRouter) available(udp bool, dst netip.Addr) bool {
+// the client that has it carries them. A connection pinned to a lane is
+// that lane's client's to carry, or the default lane's while the lane is
+// closed, as place would put its packets; a lane open on a client without
+// streams keeps it a packet, by its own exit, not a stream by another.
+func (r *streamRouter) available(udp bool, dst netip.Addr, lane string) bool {
 	b := r.opener.Load()
 	if b == nil || (r.own.IsValid() && r.own.Contains(dst)) || (r.own6.IsValid() && r.own6.Contains(dst)) {
 		return false
 	}
 	var o any = b.streamOpener
-	if p, ok := o.(placedOpener); ok {
-		if o = p.openerTo(dst); o == nil {
+	switch {
+	case lane != "":
+		lo, ok := o.(laneOpener)
+		if !ok {
+			return false // it cannot open by lane: a packet, where place puts it by lane
+		}
+		if o = lo.openerToLane(lane, dst); o == nil {
 			return false // nobody carries it: it goes on as a packet, to be refused
+		}
+	default:
+		if p, ok := o.(placedOpener); ok {
+			if o = p.openerTo(dst); o == nil {
+				return false // nobody carries it: it goes on as a packet, to be refused
+			}
 		}
 	}
 	if udp {
@@ -130,25 +186,78 @@ func (r *streamRouter) DialFlow(ctx context.Context, network, local, addr string
 	return r.dial(network, addr, local)
 }
 
+// flowLane is the application lane the flow from local to addr was pinned
+// to at its first packet, or "" where it was pinned to none, or the flow is
+// not one this router placed (DialContext, whose local is not known).
+func (r *streamRouter) flowLane(network, local, addr string) string {
+	src, err := netip.ParseAddrPort(local)
+	if err != nil {
+		return ""
+	}
+	dst, err := netip.ParseAddrPort(addr)
+	if err != nil {
+		return ""
+	}
+	udp := strings.HasPrefix(network, "udp")
+	unmapped := func(ap netip.AddrPort) netip.AddrPort {
+		return netip.AddrPortFrom(ap.Addr().Unmap().WithZone(""), ap.Port())
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, k := range []flowKey{
+		{src: src, dst: dst, udp: udp},
+		{src: unmapped(src), dst: unmapped(dst), udp: udp},
+	} {
+		if f := r.flows[k]; f != nil {
+			return f.lane
+		}
+	}
+	return ""
+}
+
 func (r *streamRouter) dial(network, addr, local string) (net.Conn, error) {
 	b := r.opener.Load()
 	if b == nil {
 		return nil, errors.New("yamabiko: no streams for " + network)
 	}
+	// A pinned application's stream opens by its lane, over the lane of
+	// its destination; a closed application lane falls back there, counted
+	// once, at the opening.
+	lane := r.flowLane(network, local, addr)
 	var c net.Conn
 	switch network {
 	case "tcp", "tcp4", "tcp6":
-		sc, err := b.OpenStream(addr)
+		var sc net.Conn
+		var err error
+		if lane != "" {
+			lo, ok := b.streamOpener.(laneOpener)
+			if !ok {
+				return nil, errors.New("yamabiko: no streams by lane for " + network)
+			}
+			sc, err = lo.OpenStreamLane(lane, addr)
+		} else {
+			sc, err = b.OpenStream(addr)
+		}
 		if err != nil {
 			return nil, err
 		}
 		c = sc
 	case "udp", "udp4", "udp6":
-		d, ok := b.streamOpener.(datagramOpener)
-		if !ok {
-			return nil, errors.New("yamabiko: no streams for " + network)
+		var f relay.DatagramFlow
+		var err error
+		if lane != "" {
+			lo, ok := b.streamOpener.(laneOpener)
+			if !ok {
+				return nil, errors.New("yamabiko: no streams by lane for " + network)
+			}
+			f, err = lo.OpenUDPLane(lane, addr)
+		} else {
+			d, ok := b.streamOpener.(datagramOpener)
+			if !ok {
+				return nil, errors.New("yamabiko: no streams for " + network)
+			}
+			f, err = d.OpenUDP(addr)
 		}
-		f, err := d.OpenUDP(addr)
 		if err != nil {
 			return nil, err
 		}
@@ -175,12 +284,21 @@ func (r *streamRouter) RouteOutbound(pkt []byte) bool {
 	now := r.now()
 	r.mu.Lock()
 	f := r.flows[k]
+	if f == nil && (flags&tcpSYN == 0 || flags&tcpACK != 0) {
+		r.mu.Unlock()
+		return true // a connection from before: it stays in the tunnel
+	}
+	r.mu.Unlock()
+	// A new flow: whose it is, asked outside the lock -- the callback asks
+	// the system -- and only here, at its first packet, as place is asked
+	// of a packet's. The rest of the flow goes where this puts it.
+	lane := ""
 	if f == nil {
-		if flags&tcpSYN == 0 || flags&tcpACK != 0 {
-			r.mu.Unlock()
-			return true // a connection from before: it stays in the tunnel
-		}
-		f = &flowState{stream: r.available(k.udp, k.dst.Addr())}
+		lane = r.appLaneOf(pkt)
+	}
+	r.mu.Lock()
+	if f = r.flows[k]; f == nil {
+		f = &flowState{stream: r.available(k.udp, k.dst.Addr(), lane), lane: lane}
 		r.flows[k] = f
 	}
 	f.last = now

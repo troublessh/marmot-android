@@ -103,6 +103,49 @@ const _googleSystemComponents = <String, String>{
   'com.google.android.syncadapters.calendar': 'Google 日历同步',
 };
 
+/// Installed apps, loaded once per process and kept resident (same
+/// scheme as the dashboard's 应用单独节点 card): re-entering this page
+/// seeds from the cache instead of re-running the async enumeration
+/// and flashing a spinner / letter placeholders over the icons.
+List<_AppInfo>? _appsCache;
+Future<List<_AppInfo>>? _appsFuture;
+
+Future<List<_AppInfo>> _loadAppsShared() {
+  final cached = _appsCache;
+  if (cached != null) return Future.value(cached);
+  return _appsFuture ??= _fetchApps().then((list) {
+    if (list.isNotEmpty) {
+      _appsCache = list;
+    } else {
+      // Failed/empty enumeration is not cached; next open retries.
+      _appsFuture = null;
+    }
+    return list;
+  });
+}
+
+Future<List<_AppInfo>> _fetchApps() async {
+  try {
+    final raw = await YamabikoCore.listApps();
+    final list = (jsonDecode(raw) as List)
+        .map(
+          (e) => _AppInfo(
+            (e['package'] ?? '').toString(),
+            (e['label'] ?? '').toString(),
+            (e['icon'] ?? '').toString(),
+          ),
+        )
+        .where((a) => a.package.isNotEmpty)
+        .toList();
+    // 同一包多个启动入口会重复出现，按包名去重保留第一个。
+    final seen = <String>{};
+    list.retainWhere((a) => seen.add(a.package));
+    return list;
+  } catch (_) {
+    return [];
+  }
+}
+
 class PerAppPage extends StatefulWidget {
   const PerAppPage({super.key});
 
@@ -111,41 +154,21 @@ class PerAppPage extends StatefulWidget {
 }
 
 class _PerAppPageState extends State<PerAppPage> {
-  List<_AppInfo> _apps = [];
-  bool _loading = true;
+  List<_AppInfo> _apps = _appsCache ?? [];
+  bool _loading = _appsCache == null;
   String _query = '';
 
   @override
   void initState() {
     super.initState();
-    _loadApps();
-  }
-
-  Future<void> _loadApps() async {
-    try {
-      final raw = await YamabikoCore.listApps();
-      final list = (jsonDecode(raw) as List)
-          .map(
-            (e) => _AppInfo(
-              (e['package'] ?? '').toString(),
-              (e['label'] ?? '').toString(),
-              (e['icon'] ?? '').toString(),
-            ),
-          )
-          .where((a) => a.package.isNotEmpty)
-          .toList();
-      // 同一包多个启动入口会重复出现，按包名去重保留第一个。
-      final seen = <String>{};
-      list.retainWhere((a) => seen.add(a.package));
+    if (_appsCache != null) return; // warm cache, already seeded
+    _loadAppsShared().then((list) {
       if (!mounted) return;
       setState(() {
         _apps = list;
         _loading = false;
       });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _loading = false);
-    }
+    });
   }
 
   void _toggle(_AppInfo app) {
@@ -384,7 +407,7 @@ class _AppRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
           child: Row(
             children: [
-              _icon(dark),
+              _icon(context, dark),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -451,28 +474,43 @@ class _AppRow extends StatelessWidget {
     );
   }
 
-  Widget _icon(bool dark) {
-    if (app.icon.isNotEmpty) {
-      final f = File(app.icon);
-      if (f.existsSync()) {
-        return ClipRRect(
+  Widget _icon(BuildContext context, bool dark) {
+    // Letter placeholder only when there is no icon file (or it fails
+    // to load), never while the real icon is on its way.
+    Widget letterTile() {
+      final letter = app.label.isEmpty ? '?' : app.label.substring(0, 1);
+      return Container(
+        width: 36,
+        height: 36,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: (dark ? Colors.white : Colors.black).withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(9),
-          child: Image.file(f, width: 36, height: 36, fit: BoxFit.cover),
-        );
-      }
+        ),
+        child: Text(
+          letter,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
+      );
     }
-    final letter = app.label.isEmpty ? '?' : app.label.substring(0, 1);
-    return Container(
-      width: 36,
-      height: 36,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: (dark ? Colors.white : Colors.black).withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(9),
-      ),
-      child: Text(
-        letter,
-        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+
+    if (app.icon.isEmpty) return letterTile();
+    // No existsSync in build; a missing file falls back through
+    // errorBuilder. cacheWidth pins the decode to the displayed size
+    // so recycled rows reuse the ImageCache entry, and
+    // gaplessPlayback keeps the old frame up — no placeholder flash.
+    final px = (36 * MediaQuery.devicePixelRatioOf(context)).round();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(9),
+      child: Image.file(
+        File(app.icon),
+        width: 36,
+        height: 36,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        cacheWidth: px,
+        cacheHeight: px,
+        errorBuilder: (context, error, stackTrace) => letterTile(),
       ),
     );
   }
