@@ -262,16 +262,32 @@ class _StatusDot extends StatelessWidget {
 }
 
 /// Latency text for the node picker: measured ms, 超时 for a probe that
-/// got no answer, 未测 when never probed. Both unmeasured forms sort last.
+/// got no answer, 未测 when never probed. Both unmeasured forms sort
+/// last. A relay node's probe only reaches its first relay, so it is
+/// labelled 中转 (and sorts with the unmeasured — see
+/// [AppState.latencyRank]); the connected relay node shows the
+/// tunnel's end-to-end RTT, labelled 出口.
 String _latencyText(AppState s, NodeConfig n) {
-  if (!s.latency.containsKey(n.server)) return '未测';
-  final ms = s.latency[n.server];
-  return ms == null ? '超时' : '$ms ms';
+  final r = s.latencyOf(n);
+  if (!r.probed) return '未测';
+  final ms = r.ms;
+  if (ms == null) {
+    return r.kind == LatencyKind.relayHop ? '中转超时' : '超时';
+  }
+  return switch (r.kind) {
+    LatencyKind.direct => '$ms ms',
+    LatencyKind.relayHop => '中转 $ms ms',
+    LatencyKind.endToEnd => '出口 $ms ms',
+  };
 }
 
 Color _latencyColor(BuildContext context, AppState s, NodeConfig n) {
-  final ms = s.latency[n.server];
-  if (ms == null) return YamabikoColors.muted(context);
+  final r = s.latencyOf(n);
+  final ms = r.ms;
+  // A relay-hop figure is not an exit latency; never colour it as one.
+  if (ms == null || r.kind == LatencyKind.relayHop) {
+    return YamabikoColors.muted(context);
+  }
   if (ms < 120) return const Color(0xFF2E9E5B);
   if (ms < 300) return YamabikoColors.orange;
   return YamabikoColors.red;
@@ -1173,7 +1189,9 @@ class _PickNodeSheetState extends State<_PickNodeSheet> {
       countryOf[c.code] = c;
       byCode.putIfAbsent(c.code, () => []).add((i, n));
     }
-    int rank(NodeConfig n) => s.latency[n.server] ?? (1 << 30);
+    // Relay-hop probes do not rank: they omit the relay→exit leg, so
+    // ranking them against direct exits would crown the nearest relay.
+    int rank(NodeConfig n) => s.latencyRank(n);
     final groups = <_CountryGroup>[];
     for (final e in byCode.entries) {
       final rows = [...e.value]
@@ -1342,6 +1360,9 @@ class _PickNodeSheetState extends State<_PickNodeSheet> {
     final open = _expanded.contains(g.country.code);
     final hasCurrent =
         current != null && g.nodes.any((n) => n.name == current);
+    // A group whose best figure is only a relay hop has no measured
+    // fastest exit; naming it 最优 would claim one.
+    final bestIsHop = s.latencyOf(g.best).kind == LatencyKind.relayHop;
     return InkWell(
       onTap: () => setState(() {
         if (open) {
@@ -1370,7 +1391,7 @@ class _PickNodeSheetState extends State<_PickNodeSheet> {
                     ),
                   ),
                   Text(
-                    '最优 ${g.best.name} · ${_latencyText(s, g.best)}'
+                    '${bestIsHop ? '中继' : '最优'} ${g.best.name} · ${_latencyText(s, g.best)}'
                     ' · 共 ${g.nodes.length} 个节点',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

@@ -43,6 +43,27 @@ int _delta(int cur, int prev) => cur >= prev ? cur - prev : cur;
 
 enum ConnState { stopped, starting, connected, error }
 
+/// What a latency figure actually measured. The list probe is a bare TCP
+/// connect to the node's server address: for a direct node that address
+/// is the exit itself, but for a relay-chain node (via) it is only the
+/// first relay, so the figure is the hop to the relay and says nothing
+/// about the relay→exit leg — the exit's address is not in the link at
+/// all (only the relay's host:port and the chain key), so no client-side
+/// probe can reach it without opening a carried session, which the core
+/// exposes no probe for. The one end-to-end figure available is the
+/// running tunnel's own session RTT while that relay node is connected:
+/// the carried session's peer is the exit, so its RTT crosses the chain.
+enum LatencyKind { direct, relayHop, endToEnd }
+
+/// One node's latency as the UI should present it: [ms] null with
+/// [probed] set means the probe got no answer.
+class LatencyReading {
+  final int? ms;
+  final bool probed;
+  final LatencyKind kind;
+  const LatencyReading(this.ms, {required this.probed, required this.kind});
+}
+
 class AppState extends ChangeNotifier {
   AppState._();
   static final AppState instance = AppState._();
@@ -60,7 +81,9 @@ class AppState extends ChangeNotifier {
   bool batterySaver = false;
 
   // ---- 节点测速 (latency, ms, per node server) ----
-  // Missing = not probed yet; null = the probe got no answer.
+  // Missing = not probed yet; null = the probe got no answer. For a
+  // relay-chain node this is only the hop to its first relay (see
+  // [LatencyKind]); present it through [latencyOf], never bare.
   final Map<String, int?> latency = {};
   final Set<String> _probing = {};
 
@@ -82,6 +105,52 @@ class AppState extends ChangeNotifier {
       latency[server] = ms;
       notifyListeners();
     }
+  }
+
+  /// The latency to show for [n], labelled by what it measured. A relay
+  /// node that is the connected main node shows the tunnel session's
+  /// RTT (end to end, through the chain to the exit — the same figure
+  /// the run page calls 当前延迟); any other relay node shows its
+  /// relay-hop probe, which must be labelled 中转 so it is not read as
+  /// the exit latency. Until the first stats sample lands (rttMs 0) the
+  /// connected relay node still shows the labelled hop probe.
+  LatencyReading latencyOf(NodeConfig n) {
+    if (n.via.isNotEmpty) {
+      final active = activeNode;
+      final rtt = stats?.rttMs ?? 0;
+      if (isConnected &&
+          active != null &&
+          active.name == n.name &&
+          active.server == n.server &&
+          active.via == n.via &&
+          rtt > 0) {
+        return LatencyReading(
+          rtt.round(),
+          probed: true,
+          kind: LatencyKind.endToEnd,
+        );
+      }
+      return LatencyReading(
+        latency[n.server],
+        probed: latency.containsKey(n.server),
+        kind: LatencyKind.relayHop,
+      );
+    }
+    return LatencyReading(
+      latency[n.server],
+      probed: latency.containsKey(n.server),
+      kind: LatencyKind.direct,
+    );
+  }
+
+  /// Sort key for "fastest first": only figures that reach the exit may
+  /// rank. A relay-hop probe is not comparable with a direct node's
+  /// exit latency (it omits the relay→exit leg), so an unconnected
+  /// relay node ranks with the unmeasured, however quick its relay is.
+  int latencyRank(NodeConfig n) {
+    final r = latencyOf(n);
+    if (r.kind == LatencyKind.relayHop) return 1 << 30;
+    return r.ms ?? (1 << 30);
   }
 
   /// TCP connect time to the node's host. The tunnel port is UDP only: a

@@ -341,8 +341,7 @@ class _NodeRow extends StatelessWidget {
     final pinnedCount = s.perAppNode.values.where((v) => v == n.name).length;
     final relay = n.via.isNotEmpty;
     final flag = nodeFlag(relay ? relayExitName(n.name) : n.name);
-    final latency = s.latency[n.server];
-    final probed = s.latency.containsKey(n.server);
+    final latency = s.latencyOf(n);
     return Dismissible(
       key: ValueKey('node-$index-${n.server}-${n.name}'),
       direction: DismissDirection.endToStart,
@@ -414,7 +413,7 @@ class _NodeRow extends StatelessWidget {
                     _PinnedTag(pinnedCount),
                   ],
                   const SizedBox(width: 8),
-                  _LatencyText(ms: latency, probed: probed),
+                  _LatencyText(reading: latency),
                   PopupMenuButton<String>(
                     icon: Icon(
                       Icons.more_horiz,
@@ -559,25 +558,40 @@ class _PinnedTag extends StatelessWidget {
   }
 }
 
-/// The round trip to a node, from [AppState.latency]: green under
+/// The round trip to a node, from [AppState.latencyOf]: green under
 /// 120 ms, orange under 300, red beyond; — before the first probe,
-/// 超时 when probed and silent. Plain coloured text, top-aligned
-/// with the name line.
+/// 超时 when probed and silent. A relay node's probe only reaches its
+/// first relay, so it is labelled 中转 and left muted — colouring it
+/// green would rank it against direct exits it never measured. The
+/// connected relay node instead shows the tunnel's end-to-end RTT,
+/// labelled 出口. Plain coloured text, top-aligned with the name line.
 class _LatencyText extends StatelessWidget {
-  final int? ms;
-  final bool probed;
-  const _LatencyText({required this.ms, required this.probed});
+  final LatencyReading reading;
+  const _LatencyText({required this.reading});
 
   @override
   Widget build(BuildContext context) {
-    final ms = this.ms;
-    final color = !probed || ms == null
+    final ms = reading.ms;
+    final hop = reading.kind == LatencyKind.relayHop;
+    final color = !reading.probed || ms == null || hop
         ? YamabikoColors.muted(context)
         : (ms < 120
               ? YamabikoColors.green
               : (ms < 300 ? YamabikoColors.orange : YamabikoColors.red));
+    final String text;
+    if (!reading.probed) {
+      text = '—';
+    } else if (ms == null) {
+      text = hop ? '中转超时' : '超时';
+    } else {
+      text = switch (reading.kind) {
+        LatencyKind.direct => '${ms}ms',
+        LatencyKind.relayHop => '中转 ${ms}ms',
+        LatencyKind.endToEnd => '出口 ${ms}ms',
+      };
+    }
     return Text(
-      !probed ? '—' : (ms == null ? '超时' : '${ms}ms'),
+      text,
       style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color),
     );
   }
