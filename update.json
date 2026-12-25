@@ -1,1 +1,1 @@
-{"apks":{"arm64-v8a":{"sha256":"d045dd3d0d0a9e09e264cc7038c6a914826d2bed8a99fb45089247bf181dfe09","size":63151092,"url":"https://abraced.com/zbasa/zbasa-2.10.2-android-arm64.apk"}},"notes":"中继节点延迟标注中转/出口，连上显示端到端出口延迟；紧凑列表与直连/中继标签保持","version":"2.10.2"}
+{"apks":{"arm64-v8a":{"sha256":"ff0336b9071c4493c5e66839a30e1cbe5a2bbafc24346348464ec488fa421bbb","size":63151092,"url":"https://abraced.com/zbasa/zbasa-2.10.3-android-arm64.apk"}},"notes":"节点独立卡片选中绿框、延迟颜色胶囊、搜索框与菜单圆角对齐、中继按出口国家分组","version":"2.10.3"}
