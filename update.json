@@ -1,1 +1,1 @@
-{"version": "2.9.5", "notes": "内网地址始终直连；首页新增应用单独节点，可指定应用走单独一条隧道", "apks": {"arm64-v8a": {"url": "https://abraced.com/zbasa/zbasa-2.9.5-android-arm64.apk", "size": 62993112, "sha256": "a965ea1c86fc5852f9aada444a436ca436780b9d54df9337acdcb7d39c58cb84"}}}
+{"version": "2.9.6", "notes": "应用单独节点热更新生效，状态页分主节点与分流节点，国旗标识，按国家展开选节点；内网始终直连", "apks": {"arm64-v8a": {"url": "https://abraced.com/zbasa/zbasa-2.9.6-android-arm64.apk", "size": 63107240, "sha256": "4357323d541fe325aee2269f732cc2b370dcfb6243436b279b78544ca3ac4897"}}}
