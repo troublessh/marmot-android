@@ -1,1 +1,1 @@
-{"version": "2.9.6", "notes": "应用单独节点热更新生效，状态页分主节点与分流节点，国旗标识，按国家展开选节点；内网始终直连", "apks": {"arm64-v8a": {"url": "https://abraced.com/zbasa/zbasa-2.9.6-android-arm64.apk", "size": 63107240, "sha256": "4357323d541fe325aee2269f732cc2b370dcfb6243436b279b78544ca3ac4897"}}}
+{"version": "2.9.7", "notes": "修复应用单独节点流模式分流，分流节点紧跟主节点，图标缓存不闪烁，国旗识别补全；内网始终直连", "apks": {"arm64-v8a": {"url": "https://abraced.com/zbasa/zbasa-2.9.7-android-arm64.apk", "size": 63151112, "sha256": "ebe30b0e4b8d7481b15b347f30c7a9cac8bf73422999f915fda983f71f64ef06"}}}
