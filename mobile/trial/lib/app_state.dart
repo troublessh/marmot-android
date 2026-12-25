@@ -169,6 +169,11 @@ class AppState extends ChangeNotifier {
   // ---- per-app routing ----
   String perAppMode = 'off'; // off | allow | block
   List<String> perApp = []; // package names (used by allow / block)
+  // 指定应用走单独节点: package name → node name. The core gets one lane
+  // per node named here (app-<node>); the VPN service says whose packet
+  // each is (getConnectionOwnerUid) and the core routes it by that lane.
+  // Private networks stay direct whatever this says (core-side).
+  Map<String, String> perAppNode = {};
 
   // ---- 分流: name rules, lanes and the subscription ----
   List<NameRule> nameRules = [];
@@ -305,6 +310,17 @@ class AppState extends ChangeNotifier {
     perAppMode = sp.getString('perAppMode') ?? 'off';
     perApp = sp.getStringList('perApp') ?? [];
     try {
+      final rawAppNode = sp.getString('perAppNode');
+      if (rawAppNode != null && rawAppNode.isNotEmpty) {
+        final m = jsonDecode(rawAppNode);
+        if (m is Map) {
+          perAppNode = m.map((k, v) => MapEntry('$k', '$v'));
+        }
+      }
+    } catch (_) {
+      perAppNode = {};
+    }
+    try {
       final rawRules = sp.getString('nameRules');
       if (rawRules != null && rawRules.isNotEmpty) {
         nameRules = (jsonDecode(rawRules) as List)
@@ -390,6 +406,7 @@ class AppState extends ChangeNotifier {
     await sp.setBool('batterySaver', batterySaver);
     await sp.setString('perAppMode', perAppMode);
     await sp.setStringList('perApp', perApp);
+    await sp.setString('perAppNode', jsonEncode(perAppNode));
     await sp.setString(
       'nameRules',
       jsonEncode(nameRules.map((r) => r.toJson()).toList()),
@@ -421,7 +438,7 @@ class AppState extends ChangeNotifier {
           ipLookup: ipLookup,
           batterySaver: batterySaver,
           nameRules: nameRules,
-          lanes: lanes,
+          lanes: {...lanes, ...appLanes},
           nodes: nodes,
         );
         // The Quick Settings tile runs outside Flutter: keep the last config
@@ -433,6 +450,7 @@ class AppState extends ChangeNotifier {
           perAppMode == 'off' ? '' : perAppMode,
         );
         await spire.setString('tilePerAppJson', jsonEncode(perApp));
+        await spire.setString('tilePerAppNodeJson', jsonEncode(perAppNode));
         // A failed attempt may have left the system VPN up: the service
         // raises the tunnel itself, so the old adapter must be down first.
         try {
@@ -443,6 +461,7 @@ class AppState extends ChangeNotifier {
             toml,
             perAppMode: perAppMode == 'off' ? '' : perAppMode,
             perApp: perApp,
+            perAppNode: perAppNode,
           );
           break;
         } catch (e) {
@@ -689,6 +708,32 @@ class AppState extends ChangeNotifier {
 
   void setPerApp(List<String> packages) {
     perApp = List<String>.from(packages);
+    _persist();
+    notifyListeners();
+  }
+
+  /// Lane name for a node an application is pinned to. Lane names are
+  /// lower-case [a-z0-9-]; node names may not be, so they are folded.
+  static String appLaneName(String node) =>
+      'app-${node.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}';
+
+  /// The lanes perAppNode needs: lane name → node name, one per node.
+  Map<String, String> get appLanes => {
+    for (final node in perAppNode.values.toSet()) appLaneName(node): node,
+  };
+
+  /// Pins [pkg] to [node] (null: back to the default lane). Takes effect
+  /// on the next connection, like the rest of per-app routing.
+  void setPerAppNode(String pkg, String? node) {
+    perAppNode = {...perAppNode};
+    if (node == null || node.isEmpty) {
+      perAppNode.remove(pkg);
+    } else {
+      perAppNode[pkg] = node;
+      if (perAppMode == 'allow' && !perApp.contains(pkg)) {
+        perApp = [...perApp, pkg];
+      }
+    }
     _persist();
     notifyListeners();
   }

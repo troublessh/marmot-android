@@ -26,6 +26,17 @@ import (
 // One tunnel runs at a time, and not beside the proxy of Start.
 
 // PacketFlow is the system's adapter, as the VPN service holds it.
+// AppLaneFlow is a PacketFlow that can also say whose a packet is: the lane
+// of the application that sent it, or "". On Android the VPN service answers
+// with ConnectivityManager.getConnectionOwnerUid (API 29+) mapped through
+// the user's per-application node choices; flows are cached there, so this
+// is asked once per flow, not per packet. A flow that does not implement
+// it simply has no per-application lanes.
+type AppLaneFlow interface {
+	PacketFlow
+	LaneForPacket(packet []byte) string
+}
+
 type PacketFlow interface {
 	// WritePacket gives the system one IP packet for the applications. The
 	// bytes are valid during the call alone: an implementation that keeps
@@ -106,7 +117,11 @@ func StartTunnel(config, stateDir string, flow PacketFlow) (string, error) {
 	ready := make(chan up, 1)
 	failed := make(chan error, 1)
 	go func() {
-		err := yamabiko.RunTunnel(ctx, []byte(config), dev, yamabiko.TunnelOptions{StateDir: stateDir},
+		opt := yamabiko.TunnelOptions{StateDir: stateDir}
+		if af, ok := flow.(AppLaneFlow); ok {
+			opt.AppLane = af.LaneForPacket
+		}
+		err := yamabiko.RunTunnel(ctx, []byte(config), dev, opt,
 			func(s yamabiko.TunnelSettings, t *yamabiko.Tunnel) { ready <- up{s, t} })
 		tunnel.Lock()
 		if tunnel.done == done { // not stopped and started again meanwhile

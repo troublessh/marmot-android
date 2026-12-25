@@ -23,6 +23,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.ClosedByInterruptException
@@ -56,6 +57,19 @@ class YamabikoVpnService : VpnService() {
     private var perAppMode: String = ""
     private var perApp: ArrayList<String> = arrayListOf()
 
+    /** 指定应用走单独节点: package name -> lane name ("app-<node>"), as the
+     *  Dart side named the lanes in the config. Empty: no pinning. */
+    @Volatile private var perAppLane: Map<String, String> = emptyMap()
+
+    /** Flow (5-tuple) -> lane, "" for the default lane. Asked once per flow
+     *  by the core; bounded so a long run cannot grow it without limit. */
+    private val flowLane = object : LinkedHashMap<String, String>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) = size > 1024
+    }
+
+    /** UID -> lane, resolved once per application. */
+    private val uidLane = HashMap<Int, String>()
+
     private var reader: Thread? = null
     private val writeLock = Any()
 
@@ -78,6 +92,9 @@ class YamabikoVpnService : VpnService() {
         val config = intent?.getStringExtra(EXTRA_CONFIG) ?: ""
         perAppMode = intent?.getStringExtra(EXTRA_PERAPP_MODE) ?: ""
         perApp = intent?.getStringArrayListExtra(EXTRA_PERAPP) ?: arrayListOf()
+        perAppLane = parsePerAppLane(intent?.getStringExtra(EXTRA_PERAPP_NODE_JSON) ?: "{}")
+        synchronized(flowLane) { flowLane.clear() }
+        synchronized(uidLane) { uidLane.clear() }
         if (config.isEmpty()) {
             stopSelf()
             return START_NOT_STICKY
@@ -101,7 +118,9 @@ class YamabikoVpnService : VpnService() {
     /** Runs on the "yamabiko-tunnel" thread: start the core, then raise the adapter. */
     private fun startTunnel(config: String) {
         val state = File(filesDir, "yamabiko-state").apply { mkdirs() }
-        val flow = object : mobile.PacketFlow {
+        val flow = object : mobile.AppLaneFlow {
+            override fun laneForPacket(packet: ByteArray): String = appLaneForPacket(packet)
+
             override fun writePacket(packet: ByteArray) {
                 val o = out ?: return
                 synchronized(writeLock) {
@@ -235,6 +254,122 @@ class YamabikoVpnService : VpnService() {
         val pm = getSystemService(PowerManager::class.java) ?: return true
         return pm.isInteractive
     }
+
+    /** package -> node JSON (Dart perAppNode) as package -> lane, the lane
+     *  name folded exactly as the Dart side folds it (appLaneName). */
+    private fun parsePerAppLane(json: String): Map<String, String> {
+        if (json.isEmpty() || json == "{}") return emptyMap()
+        return try {
+            val o = JSONObject(json)
+            val out = HashMap<String, String>()
+            for (pkg in o.keys()) {
+                val node = o.optString(pkg)
+                if (node.isNotEmpty()) {
+                    out[pkg] = "app-" + node.lowercase().replace(Regex("[^a-z0-9]+"), "-")
+                }
+            }
+            out
+        } catch (_: Throwable) {
+            emptyMap()
+        }
+    }
+
+    /**
+     * Whose packet this is, as a lane name: the core asks once per flow
+     * (mobile.AppLaneFlow), before its name/network rules; private networks
+     * never reach here (the core's direct router takes them first). "" is
+     * the default lane: no pinning, an old Android, or a packet the system
+     * cannot attribute.
+     */
+    private fun appLaneForPacket(packet: ByteArray): String {
+        val pinned = perAppLane
+        if (pinned.isEmpty() || Build.VERSION.SDK_INT < 29) return ""
+        val f = flowOf(packet) ?: return ""
+        synchronized(flowLane) { flowLane[f.key]?.let { return it } }
+        val lane = try {
+            laneOfFlow(f, pinned)
+        } catch (_: Throwable) {
+            ""
+        }
+        synchronized(flowLane) { flowLane[f.key] = lane }
+        return lane
+    }
+
+    @TargetApi(Build.VERSION_CODES.Q)
+    private fun laneOfFlow(f: Flow, pinned: Map<String, String>): String {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return ""
+        val uid = cm.getConnectionOwnerUid(
+            f.proto,
+            InetSocketAddress(InetAddress.getByAddress(f.src), f.srcPort),
+            InetSocketAddress(InetAddress.getByAddress(f.dst), f.dstPort),
+        )
+        if (uid < 0) return ""
+        synchronized(uidLane) { uidLane[uid]?.let { return it } }
+        // A shared UID may hold several packages; any pinned one names the lane.
+        val pkgs = try {
+            packageManager.getPackagesForUid(uid)
+        } catch (_: Throwable) {
+            null
+        }
+        var lane = ""
+        if (pkgs != null) {
+            for (pkg in pkgs) {
+                val l = pinned[pkg]
+                if (l != null) {
+                    lane = l
+                    break
+                }
+            }
+        }
+        synchronized(uidLane) { uidLane[uid] = lane }
+        return lane
+    }
+
+    private class Flow(
+        val proto: Int,
+        val src: ByteArray,
+        val srcPort: Int,
+        val dst: ByteArray,
+        val dstPort: Int,
+    ) {
+        val key: String =
+            "$proto/${src.joinToString(".") { (it.toInt() and 0xff).toString() }}:$srcPort" +
+                ">${dst.joinToString(".") { (it.toInt() and 0xff).toString() }}:$dstPort"
+    }
+
+    /** The 5-tuple of a TCP/UDP packet, or null (other protocols, fragments,
+     *  IPv6 extension headers: the default lane serves them). */
+    private fun flowOf(p: ByteArray): Flow? {
+        if (p.size < 20) return null
+        return when (p[0].toInt() shr 4) {
+            4 -> {
+                val ihl = (p[0].toInt() and 0x0f) * 4
+                val proto = p[9].toInt() and 0xff
+                if (ihl < 20 || p.size < ihl + 4 || (proto != 6 && proto != 17)) return null
+                val frag = ((p[6].toInt() and 0xff) shl 8) or (p[7].toInt() and 0xff)
+                if (frag and 0x3fff != 0) return null // fragmented: ports only in the first piece
+                Flow(
+                    proto,
+                    p.copyOfRange(12, 16), port(p, ihl),
+                    p.copyOfRange(16, 20), port(p, ihl + 2),
+                )
+            }
+            6 -> {
+                if (p.size < 44) return null
+                val proto = p[6].toInt() and 0xff
+                if (proto != 6 && proto != 17) return null
+                Flow(
+                    proto,
+                    p.copyOfRange(8, 24), port(p, 40),
+                    p.copyOfRange(24, 40), port(p, 42),
+                )
+            }
+            else -> null
+        }
+    }
+
+    private fun port(p: ByteArray, at: Int): Int =
+        ((p[at].toInt() and 0xff) shl 8) or (p[at + 1].toInt() and 0xff)
 
     /**
      * Asks the system whose each unnamed flow is: the core lists the flows it
@@ -527,6 +662,7 @@ class YamabikoVpnService : VpnService() {
         const val ACTION_STOP = "dev.yamabiko.yamabiko_trial.action.STOP"
         const val EXTRA_PERAPP_MODE = "perAppMode"
         const val EXTRA_PERAPP = "perApp"
+        const val EXTRA_PERAPP_NODE_JSON = "perAppNodeJson"
         private const val V6_ADDR = "fd79:616d:6162::2"
 
         /** Set by the service (same process) once establish() returned. */

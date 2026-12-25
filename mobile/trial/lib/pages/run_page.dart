@@ -14,6 +14,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../update_ui.dart';
 import '../widgets.dart';
+import 'app_node_section.dart';
 
 class RunPage extends StatefulWidget {
   const RunPage({super.key});
@@ -124,6 +125,7 @@ class _RunPageState extends State<RunPage> {
           _SpeedCard(s: s),
           _SpeedTestCard(s: s),
           const _OutboundCard(),
+          const AppNodeCard(),
           _ConfigCard(s: s, node: node),
           _DetailsToggle(
             open: _details,

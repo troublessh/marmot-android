@@ -44,6 +44,7 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
     private var pendingConfig: String = ""
     private var pendingPerAppMode: String = ""
     private var pendingPerApp: ArrayList<String> = arrayListOf()
+    private var pendingPerAppNodeJson: String = "{}"
 
     private val activityListener = PluginRegistry.ActivityResultListener { requestCode, resultCode, intent ->
         if (requestCode == REQ_VPN) {
@@ -58,8 +59,9 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
                     val config = pendingConfig
                     val mode = pendingPerAppMode
                     val apps = pendingPerApp
+                    val appNode = pendingPerAppNodeJson
                     Thread {
-                        launchVpnService(config, mode, apps)
+                        launchVpnService(config, mode, apps, appNode)
                         val err = waitTunnelUp(25000)
                         main.post { if (err == null) res.success(true) else res.error("core", err, null) }
                     }.start()
@@ -198,18 +200,26 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
         val config: String
         val perAppMode: String
         val perApp: ArrayList<String>
+        val perAppNodeJson: String
         if (args is Map<*, *>) {
             config = args["config"] as? String ?: ""
             perAppMode = args["perAppMode"] as? String ?: ""
             perApp = (args["perApp"] as? List<*>)?.map { it.toString() }?.toCollection(ArrayList()) ?: arrayListOf()
+            // package -> node name, as JSON for the service's LaneForPacket.
+            val nodeMap = (args["perAppNode"] as? Map<*, *>) ?: emptyMap<Any, Any>()
+            perAppNodeJson = JSONObject().apply {
+                for ((k, v) in nodeMap) put(k.toString(), v.toString())
+            }.toString()
         } else {
             config = args as? String ?: ""
             perAppMode = ""
             perApp = arrayListOf()
+            perAppNodeJson = "{}"
         }
         pendingConfig = config
         pendingPerAppMode = perAppMode
         pendingPerApp = perApp
+        pendingPerAppNodeJson = perAppNodeJson
         val ctx = appContext
         if (ctx == null) {
             result.error("core", "no application context", null)
@@ -224,7 +234,7 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
         if (prepare == null) {
             // already granted
             Thread {
-                launchVpnService(config, perAppMode, perApp)
+                launchVpnService(config, perAppMode, perApp, perAppNodeJson)
                 val err = waitTunnelUp(25000)
                 main.post { if (err == null) result.success(true) else result.error("core", err, null) }
             }.start()
@@ -243,6 +253,7 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
         config: String,
         perAppMode: String = "",
         perApp: List<String> = emptyList(),
+        perAppNodeJson: String = "{}",
     ) {
         val ctx = appContext ?: return
         // A previous attempt's error must not be taken for this one's: the
@@ -256,6 +267,7 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
         i.putExtra("config", config)
         if (perAppMode.isNotEmpty()) i.putExtra("perAppMode", perAppMode)
         if (perApp.isNotEmpty()) i.putStringArrayListExtra("perApp", ArrayList(perApp))
+        if (perAppNodeJson.isNotEmpty() && perAppNodeJson != "{}") i.putExtra("perAppNodeJson", perAppNodeJson)
         ctx.startService(i)
         vpnRunning = true
     }

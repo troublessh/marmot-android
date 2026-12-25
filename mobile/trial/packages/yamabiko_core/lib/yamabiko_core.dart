@@ -50,11 +50,13 @@ class YamabikoCore {
     String config, {
     String perAppMode = '',
     List<String> perApp = const [],
+    Map<String, String> perAppNode = const {},
   }) async =>
       await _channel.invokeMethod<bool>('startVpn', {
         'config': config,
         'perAppMode': perAppMode,
         'perApp': perApp,
+        'perAppNode': perAppNode,
       }) ??
       false;
 

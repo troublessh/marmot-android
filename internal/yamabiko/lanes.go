@@ -155,9 +155,21 @@ const blockedLane = "block"
 type laneRouting struct {
 	desk *names.Desk // nil: names are not read (names.enabled = false)
 	nets []laneNet
+	// appLane, where the system can say whose a packet is (Android's
+	// ConnectivityManager.getConnectionOwnerUid, reached through the VPN
+	// service), names the lane of the application that sent it, or "".
+	// It stands over the name and network rules: an application the user
+	// pinned to a node goes by that node whatever it asks for. Private
+	// networks never reach here: the direct router takes them first.
+	appLane func(pkt []byte) string
 }
 
 func (r *laneRouting) ofPacket(pkt []byte) string {
+	if r.appLane != nil {
+		if lane := r.appLane(pkt); lane != "" {
+			return lane
+		}
+	}
 	if r.desk != nil {
 		if lane := r.desk.Lane(pkt); lane != "" {
 			return lane

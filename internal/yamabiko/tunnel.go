@@ -77,6 +77,10 @@ type TunnelOptions struct {
 	// desk's probes found, and the copies of the lists named by address,
 	// are kept between runs. Empty keeps nothing, and fetches no list.
 	StateDir string
+	// AppLane, where the system can say whose a packet is, names the lane
+	// of the application that sent it (see laneRouting.appLane). Nil: no
+	// per-application lanes, as before.
+	AppLane func(pkt []byte) string
 }
 
 // Tunnel is a running tunnel, as RunTunnel's ready is given it.
@@ -198,6 +202,7 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	// The direct networks: the built-in list, the config's own, and the
 	// address rules that say direct. Rules that name a lane are the lanes'.
 	direct := append(domesticCIDRs(doc), doc.Strs("route.direct")...)
+	direct = append(direct, privateDirectCIDRs(tunPrefix)...)
 	lanes, _ := lanesFromDoc(doc) // validated by prepare
 	addrRules, _ := splitRules(doc.Strs("route.rules"))
 	_, addrRules, _ = splitLaneRules(addrRules, lanes)
@@ -411,8 +416,9 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	if auto {
 		go autoTransport(ctx, autoParts{live: live, udp: mkUDP, tcp: mkTCP})
 	}
-	if len(lanes) > 0 || desk != nil { // without lanes, a list may still name networks to refuse
+	if len(lanes) > 0 || desk != nil || opt.AppLane != nil { // without lanes, a list may still name networks to refuse
 		_, routing, _ := laneRoutingOf(doc, desk) // validated by prepare
+		routing.appLane = opt.AppLane
 		if desk != nil {
 			live.moved = func(string) { desk.DropAnswers() }
 		}

@@ -375,6 +375,8 @@ func Main() {
 	// Split tunnel: the domestic networks and the config's own stay direct;
 	// everything else goes through the tunnel.
 	direct := append(domesticCIDRs(doc), doc.Strs("route.direct")...)
+	tunV4, _ := tunAddrs(doc)
+	direct = append(direct, privateDirectCIDRs(tunV4)...)
 
 	// The names desk reads the DNS questions on the adapter and sends each name
 	// the way its rule or a probe says (internal/names).

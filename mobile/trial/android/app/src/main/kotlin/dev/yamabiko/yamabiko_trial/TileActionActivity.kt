@@ -59,6 +59,10 @@ class TileActionActivity : Activity() {
             .putExtra(YamabikoVpnService.EXTRA_CONFIG, config)
             .putExtra(YamabikoVpnService.EXTRA_PERAPP_MODE, mode)
             .putStringArrayListExtra(YamabikoVpnService.EXTRA_PERAPP, apps)
+            .putExtra(
+                YamabikoVpnService.EXTRA_PERAPP_NODE_JSON,
+                sp.getString("flutter.tilePerAppNodeJson", "{}") ?: "{}",
+            )
         try {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(start) else startService(start)
             VpnTileService.refresh()
