@@ -102,13 +102,47 @@ const Set<String> _ambiguousCodes = {
 
 /// The flag for a node: "NL-Amsterdam" → 🇳🇱, "香港 01" → 🇭🇰,
 /// "V6VPS-HK-V4" → 🇭🇰, otherwise 🌐.
-String nodeFlag(String name) {
-  final code = _countryCode(name);
-  if (code == null) return '🌐';
+String nodeFlag(String name) => flagForCode(_countryCode(name));
+
+/// The flag emoji for a country code, 🌐 when unknown.
+String flagForCode(String? code) {
+  if (code == null || code.length != 2) return '🌐';
   return String.fromCharCodes([
     0x1F1E6 + code.codeUnitAt(0) - 0x61,
     0x1F1E6 + code.codeUnitAt(1) - 0x61,
   ]);
+}
+
+/// The country code a node name points at, or null.
+String? nodeCountryCode(String name) => _countryCode(name);
+
+/// Chinese country/region names for the codes node names commonly carry.
+const Map<String, String> _countryNamesZh = {
+  'hk': '香港', 'us': '美国', 'jp': '日本', 'gb': '英国', 'de': '德国',
+  'kr': '韩国', 'sg': '新加坡', 'in': '印度', 'fr': '法国', 'nl': '荷兰',
+  'it': '意大利', 'tw': '台湾', 'ca': '加拿大', 'au': '澳大利亚',
+  'ch': '瑞士', 'se': '瑞典', 'fi': '芬兰', 'es': '西班牙', 'pl': '波兰',
+  'tr': '土耳其', 'ae': '阿联酋', 'th': '泰国', 'vn': '越南',
+  'my': '马来西亚', 'id': '印度尼西亚', 'ph': '菲律宾', 'br': '巴西',
+  'mx': '墨西哥', 'za': '南非', 'ru': '俄罗斯', 'ua': '乌克兰',
+  'ie': '爱尔兰', 'no': '挪威', 'dk': '丹麦', 'at': '奥地利',
+  'be': '比利时', 'cz': '捷克', 'ro': '罗马尼亚', 'bg': '保加利亚',
+  'hr': '克罗地亚', 'lt': '立陶宛', 'lv': '拉脱维亚', 'ee': '爱沙尼亚',
+  'is': '冰岛', 'pt': '葡萄牙', 'gr': '希腊', 'hu': '匈牙利',
+  'sk': '斯洛伐克', 'si': '斯洛文尼亚', 'nz': '新西兰', 'ar': '阿根廷',
+  'cl': '智利', 'co': '哥伦比亚', 'pe': '秘鲁', 'eg': '埃及',
+  'ng': '尼日利亚', 'ke': '肯尼亚', 'il': '以色列', 'sa': '沙特',
+  'qa': '卡塔尔', 'kw': '科威特', 'pk': '巴基斯坦', 'bd': '孟加拉',
+  'lk': '斯里兰卡', 'np': '尼泊尔', 'kh': '柬埔寨', 'mm': '缅甸',
+  'la': '老挝', 'mn': '蒙古', 'kz': '哈萨克斯坦', 'cn': '中国',
+  'mo': '澳门', 'rs': '塞尔维亚',
+};
+
+/// 「🇭🇰 香港」 for a name, or null when no country reads out of it.
+String? nodeCountryLabel(String name) {
+  final code = _countryCode(name);
+  if (code == null) return null;
+  return '${flagForCode(code)} ${_countryNamesZh[code] ?? code.toUpperCase()}';
 }
 
 final Map<String, String?> _codeCache = {};

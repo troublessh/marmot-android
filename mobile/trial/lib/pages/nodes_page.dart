@@ -22,6 +22,11 @@ class _NodesPageState extends State<NodesPage> {
   String _query = '';
   bool _seen = false;
 
+  // 直连 / 中继 tabs: 0 = direct nodes, 1 = relay-chain nodes (via set).
+  // Opens on 直连, unless the selected node is a relay node.
+  int _tab = 0;
+  bool _tabChosen = false;
+
   // Probe every node's latency each time the tab comes on screen: the shell
   // turns TickerMode off for hidden tabs, so this fires again on the next
   // visit and the numbers stay fresh.
@@ -46,11 +51,16 @@ class _NodesPageState extends State<NodesPage> {
       builder: (context, _) {
         final s = AppState.instance;
         final q = _query.trim().toLowerCase();
+        if (!_tabChosen) {
+          _tabChosen = true;
+          if ((s.activeNode?.via ?? '').isNotEmpty) _tab = 1;
+        }
         final shown = <int>[
           for (var i = 0; i < s.nodes.length; i++)
-            if (q.isEmpty ||
-                s.nodes[i].name.toLowerCase().contains(q) ||
-                s.nodes[i].server.toLowerCase().contains(q))
+            if ((s.nodes[i].via.isNotEmpty) == (_tab == 1) &&
+                (q.isEmpty ||
+                    s.nodes[i].name.toLowerCase().contains(q) ||
+                    s.nodes[i].server.toLowerCase().contains(q)))
               i,
         ];
         return SafeArea(
@@ -106,6 +116,14 @@ class _NodesPageState extends State<NodesPage> {
                     ),
                   ),
                 ),
+              if (s.nodes.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: _NodeTabs(
+                    tab: _tab,
+                    onChanged: (v) => setState(() => _tab = v),
+                  ),
+                ),
               Expanded(
                 child: s.nodes.isEmpty
                     ? const _EmptyNodes()
@@ -121,8 +139,8 @@ class _NodesPageState extends State<NodesPage> {
                               padding: const EdgeInsets.fromLTRB(22, 4, 22, 6),
                               child: Text(
                                 q.isEmpty
-                                    ? '已保存节点（${s.nodes.length}）'
-                                    : '已保存节点（${s.nodes.length}）· 匹配 ${shown.length}',
+                                    ? '${_tab == 1 ? '中继' : '直连'}节点（${shown.length}）'
+                                    : '${_tab == 1 ? '中继' : '直连'}节点 · 匹配 ${shown.length}',
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
@@ -134,7 +152,9 @@ class _NodesPageState extends State<NodesPage> {
                               Padding(
                                 padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
                                 child: Text(
-                                  '没有匹配的节点',
+                                  q.isEmpty
+                                      ? (_tab == 1 ? '暂无中继节点' : '暂无直连节点')
+                                      : '没有匹配的节点',
                                   style: TextStyle(
                                     fontSize: 13,
                                     color: YamabikoColors.muted(context),
@@ -252,7 +272,8 @@ class _NodeRow extends StatelessWidget {
     final tag = n.look.isNotEmpty
         ? 'Chrome'
         : (n.obfsPrefix == 'tls' ? 'TLS' : 'QUIC');
-    final flag = nodeFlag(n.name);
+    final relay = n.via.isNotEmpty;
+    final flag = nodeFlag(relay ? _relayExitName(n.name) : n.name);
     final latency = s.latency[n.server];
     return Dismissible(
       key: ValueKey('node-$index-${n.server}-${n.name}'),
@@ -330,31 +351,31 @@ class _NodeRow extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 5),
-                    // Second line: look tag + address (address may
-                    // ellipsize; it is the least important text here).
-                    Row(
+                    // Second line: relay chain route, or the address
+                    // (may ellipsize; least important text here).
+                    Text(
+                      relay
+                          ? _relaySubtitle(n.name, n.server)
+                          : _displayServer(n.server),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontFamily: relay ? null : 'monospace',
+                        color: YamabikoColors.muted(context),
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
                       children: [
+                        if (relay) const _LookTag('中继链'),
                         _LookTag(tag),
-                        if (connectedHere) ...[
-                          const SizedBox(width: 6),
-                          const _LookTag('已连接'),
-                        ],
-                        if (pinnedCount > 0) ...[
-                          const SizedBox(width: 6),
+                        if (n.paths > 1) _LookTag('${n.paths}路'),
+                        if (n.hop.isNotEmpty) _LookTag('端口 ${n.hop}'),
+                        if (connectedHere) const _LookTag('已连接'),
+                        if (pinnedCount > 0)
                           _LookTag('应用指定 ×$pinnedCount'),
-                        ],
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            _displayServer(n.server),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontFamily: 'monospace',
-                              color: YamabikoColors.muted(context),
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
                       ],
                     ),
                   ],
@@ -467,4 +488,82 @@ class _LatencyChip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The 直连 / 中继 segmented tabs above the node list, in the app's
+/// accent (deep blue by default).
+class _NodeTabs extends StatelessWidget {
+  final int tab;
+  final ValueChanged<int> onChanged;
+  const _NodeTabs({required this.tab, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    Widget seg(int v, String label) {
+      final on = tab == v;
+      return Expanded(
+        child: GestureDetector(
+          onTap: () => onChanged(v),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(
+              color: on ? YamabikoColors.green : Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: on
+                    ? Colors.white
+                    : YamabikoColors.muted(context),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: dark ? YamabikoColors.cardDark : YamabikoColors.field,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: YamabikoColors.muted(context).withValues(alpha: 0.25),
+        ),
+      ),
+      child: Row(children: [seg(0, '直连'), seg(1, '中继')]),
+    );
+  }
+}
+
+/// Splits a relay node name at its via marker: "xhosts-UK-via-HK" is
+/// exit "xhosts-UK" through relay "HK". Null when the name carries no
+/// via marker to read the route from.
+(String, String)? _relayParts(String name) {
+  final m = RegExp(
+    r'^(.*?)[-_ ]via[-_ ](.+)$',
+    caseSensitive: false,
+  ).firstMatch(name.trim());
+  if (m == null) return null;
+  return (m.group(1)!, m.group(2)!);
+}
+
+/// The exit half of a relay name (for its flag), or the whole name.
+String _relayExitName(String name) => _relayParts(name)?.$1 ?? name;
+
+/// 「🇭🇰 香港中继 → 🇬🇧 英国出口」 from the name; when the route does
+/// not read out of the name, the relay address stands in.
+String _relaySubtitle(String name, String server) {
+  final parts = _relayParts(name);
+  if (parts != null) {
+    final relay = nodeCountryLabel(parts.$2);
+    final exit = nodeCountryLabel(parts.$1);
+    if (relay != null && exit != null) return '$relay中继 → $exit出口';
+  }
+  return '中继 ${_displayServer(server)}';
 }

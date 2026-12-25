@@ -1432,6 +1432,8 @@ class AppState extends ChangeNotifier {
     // With lanes the config lists the nodes themselves (the exits' spread is
     // not there to switch between), so there is nothing to hop over.
     if (lanes.isNotEmpty) return;
+    // A relay-chain node is listed as itself (no exits spread), same reason.
+    if (node.via.isNotEmpty) return;
     _hopNames = hopExitNames(node);
     _hopIndex = 0;
     if (_hopNames.length < 2) return;

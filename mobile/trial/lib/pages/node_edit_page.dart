@@ -83,7 +83,7 @@ class _NodeEditPageState extends State<NodeEditPage> {
     }
     final hop = _hop.text.trim();
     if (hop.isNotEmpty && !RegExp(r'^\d{1,5}-\d{1,5}$').hasMatch(hop)) {
-      _toast('端口跳跃范围格式应为 起始端口-结束端口（如 15000-15999）');
+      _toast('端口范围格式应为 起始端口-结束端口（如 15000-15999）');
       return;
     }
     final sni = _sni.text.trim();
@@ -107,6 +107,7 @@ class _NodeEditPageState extends State<NodeEditPage> {
       fec: widget.existing?.fec ?? true,
       sni: sni,
       look: _look.isEmpty ? '' : (_transport == 'tcp' ? 'tls' : 'quic'),
+      via: widget.existing?.via ?? '',
     );
     final s = AppState.instance;
     if (_editing) {
@@ -307,7 +308,7 @@ class _NodeEditPageState extends State<NodeEditPage> {
                       children: [
                         const Expanded(
                           child: Text(
-                            '端口跳跃',
+                            '端口',
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w500,

@@ -36,6 +36,7 @@ class NodeConfig {
   final bool fec; // FEC on
   final String sni; // TLS 域名 (SNI), "" = none
   final String look; // 握手伪装（Chrome）: '' 关 | 'quic'（UDP 上）| 'tls'（TCP 上）
+  final String via; // 中继链密钥, '' = 直连; 非空时 server 是链首中继, 出口是链尾
 
   const NodeConfig({
     required this.name,
@@ -52,6 +53,7 @@ class NodeConfig {
     this.fec = true,
     this.sni = '',
     this.look = '',
+    this.via = '',
   });
 
   /// The small tags under the name on the run page.
@@ -62,7 +64,8 @@ class NodeConfig {
       t.add(obfsPrefix == 'tls' ? 'TLS 伪装' : 'QUIC 伪装');
     }
     if (paths > 1) t.add('$paths 路并发');
-    if (hop.isNotEmpty) t.add('端口跳跃');
+    if (hop.isNotEmpty) t.add('端口 $hop');
+    if (via.isNotEmpty) t.add('中继链');
     return t;
   }
 
@@ -130,6 +133,7 @@ class NodeConfig {
       sni: (q['sni'] ?? '').trim(),
       look: look,
       tunAddr: (q['tun'] ?? q['tunAddr'] ?? '').trim(),
+      via: (q['via'] ?? '').trim(),
     );
   }
 
@@ -152,6 +156,7 @@ class NodeConfig {
     if (sni.isNotEmpty) q['sni'] = sni;
     if (!fec) q['fec'] = 'false';
     if (tunAddr.isNotEmpty) q['tun'] = tunAddr;
+    if (via.isNotEmpty) q['via'] = via;
     return Uri(
       scheme: 'tsubasa',
       userInfo: Uri.encodeComponent(password),
@@ -177,6 +182,7 @@ class NodeConfig {
     'fec': fec,
     'sni': sni,
     'look': look,
+    'via': via,
   };
 
   factory NodeConfig.fromJson(Map<String, dynamic> j) => NodeConfig(
@@ -194,6 +200,7 @@ class NodeConfig {
     fec: j['fec'] as bool? ?? true,
     sni: j['sni'] as String? ?? '',
     look: j['look'] as String? ?? '',
+    via: j['via'] as String? ?? '',
   );
 
   NodeConfig copyWith({
@@ -211,6 +218,7 @@ class NodeConfig {
     bool? fec,
     String? sni,
     String? look,
+    String? via,
   }) => NodeConfig(
     name: name ?? this.name,
     server: server ?? this.server,
@@ -226,6 +234,7 @@ class NodeConfig {
     fec: fec ?? this.fec,
     sni: sni ?? this.sni,
     look: look ?? this.look,
+    via: via ?? this.via,
   );
 }
 
