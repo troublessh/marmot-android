@@ -170,10 +170,41 @@ class AppState extends ChangeNotifier {
   String perAppMode = 'off'; // off | allow | block
   List<String> perApp = []; // package names (used by allow / block)
   // 指定应用走单独节点: package name → node name. The core gets one lane
-  // per node named here (app-<node>); the VPN service says whose packet
-  // each is (getConnectionOwnerUid) and the core routes it by that lane.
-  // Private networks stay direct whatever this says (core-side).
+  // per node named here (app-<folded node>); the VPN service says whose
+  // packet each is (getConnectionOwnerUid) and the core routes it by that
+  // lane. Private networks stay direct whatever this says (core-side).
+  //
+  // Priority 0, above 分应用代理 (priority 1): a pinned app is always in
+  // the TUN (allow mode auto-ticks it, block mode auto-unticks it from the
+  // exclusion list), and only when it has no pin do the per-app list and
+  // the default node decide. A pin whose node is gone (subscription
+  // refresh) or whose lane is still coming up falls back to that same
+  // priority-1 path; the pin itself is kept.
+  //
+  // Insertion order is the order apps were pinned in, and the UI relies
+  // on it (groups by first-pinned node, apps in pin order inside a
+  // group). Dart's default Map is insertion-ordered, jsonEncode writes
+  // it in that order and jsonDecode reads it back in document order, so
+  // the order survives persistence as long as nothing sorts or rebuilds
+  // this map from a set. Re-pinning an app to another node keeps its
+  // original position; only unpin + pin again moves it to the end.
   Map<String, String> perAppNode = {};
+
+  // 应用单独节点 hot-update state, for the dashboard card: a sync is in
+  // flight, or the last one failed and pinned apps are on the fallback
+  // (per-app rules + default node) until it succeeds. The pin is never
+  // rolled back on failure.
+  bool perAppNodeSyncing = false;
+  String perAppNodeNotice = '';
+
+  // Hot syncs run one at a time, in pin-change order, so a slow earlier
+  // POST /app-lanes can never overwrite a newer lane set.
+  Future<void> _appNodeSyncChain = Future<void>.value();
+  // A pin changed while the tunnel was still starting: the config being
+  // raised may predate it, so sync (or, when TUN membership changed,
+  // rebuild) once it is up instead of asking the user to reconnect.
+  bool _appNodeSyncPending = false;
+  bool _appNodeRestartPending = false;
 
   // ---- 分流: name rules, lanes and the subscription ----
   List<NameRule> nameRules = [];
@@ -314,12 +345,18 @@ class AppState extends ChangeNotifier {
       if (rawAppNode != null && rawAppNode.isNotEmpty) {
         final m = jsonDecode(rawAppNode);
         if (m is Map) {
-          perAppNode = m.map((k, v) => MapEntry('$k', '$v'));
+          // Built entry by entry so the stored pin order is kept as-is.
+          perAppNode = <String, String>{
+            for (final e in m.entries) '${e.key}': '${e.value}',
+          };
         }
       }
     } catch (_) {
       perAppNode = {};
     }
+    // Older state may predate the priority-0 membership rule (or the
+    // mode/list was edited around a pin): pinned apps belong in the TUN.
+    perApp = _withPinnedMembership(perApp, perAppMode);
     try {
       final rawRules = sp.getString('nameRules');
       if (rawRules != null && rawRules.isNotEmpty) {
@@ -406,6 +443,7 @@ class AppState extends ChangeNotifier {
     await sp.setBool('batterySaver', batterySaver);
     await sp.setString('perAppMode', perAppMode);
     await sp.setStringList('perApp', perApp);
+    // jsonEncode keeps map iteration order: pin order is stored as-is.
     await sp.setString('perAppNode', jsonEncode(perAppNode));
     await sp.setString(
       'nameRules',
@@ -415,6 +453,44 @@ class AppState extends ChangeNotifier {
     await sp.setString('subUrl', subUrl);
     await sp.setStringList('subNodes', subNodes);
     await sp.setString('subUpdated', subUpdated);
+  }
+
+  /// Keeps the Quick Settings tile's copy of the config current. The tile
+  /// runs outside Flutter, so it reads the last TOML plus the per-app
+  /// mode/list/pins from shared preferences; a pin change must refresh
+  /// all of them (the TOML carries the app lanes), or a tile-started
+  /// tunnel would map apps onto lanes its config never declared.
+  /// Returns the TOML for [node] ('' when there is no node to build one
+  /// for; the per-app keys are still synced).
+  Future<String> _syncTileConfig(NodeConfig? node) async {
+    final sp = await SharedPreferences.getInstance();
+    var toml = '';
+    if (node != null) {
+      toml = buildConfig(
+        node,
+        split: split,
+        ipLookup: ipLookup,
+        batterySaver: batterySaver,
+        nameRules: nameRules,
+        lanes: {...lanes, ...appLanes},
+        nodes: nodes,
+      );
+      await sp.setString('tileToml', toml);
+    } else {
+      await sp.remove('tileToml');
+    }
+    await _syncTilePerApp();
+    return toml;
+  }
+
+  /// The tile's per-app keys only (mode, list, pins in pin order), for
+  /// edits that do not change the TOML's lanes.
+  Future<void> _syncTilePerApp() async {
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString('tilePerAppMode', perAppMode == 'off' ? '' : perAppMode);
+    await sp.setString('tilePerAppJson', jsonEncode(perApp));
+    // Pin order is preserved in the JSON object, as in _persist.
+    await sp.setString('tilePerAppNodeJson', jsonEncode(perAppNode));
   }
 
   Future<void> start() async {
@@ -432,25 +508,7 @@ class AppState extends ChangeNotifier {
     try {
       var up = false;
       for (var i = 0; i < tries; i++) {
-        final toml = buildConfig(
-          node,
-          split: split,
-          ipLookup: ipLookup,
-          batterySaver: batterySaver,
-          nameRules: nameRules,
-          lanes: {...lanes, ...appLanes},
-          nodes: nodes,
-        );
-        // The Quick Settings tile runs outside Flutter: keep the last config
-        // where the native tile activity can read it.
-        final spire = await SharedPreferences.getInstance();
-        await spire.setString('tileToml', toml);
-        await spire.setString(
-          'tilePerAppMode',
-          perAppMode == 'off' ? '' : perAppMode,
-        );
-        await spire.setString('tilePerAppJson', jsonEncode(perApp));
-        await spire.setString('tilePerAppNodeJson', jsonEncode(perAppNode));
+        final toml = await _syncTileConfig(node);
         // A failed attempt may have left the system VPN up: the service
         // raises the tunnel itself, so the old adapter must be down first.
         try {
@@ -479,6 +537,15 @@ class AppState extends ChangeNotifier {
         _resetMetrics();
         _startPolling();
         _startHop(node);
+        // A pin changed mid-start: apply it now, in the background.
+        if (_appNodeSyncPending || _appNodeRestartPending) {
+          final rebuild = _appNodeRestartPending;
+          _appNodeSyncPending = false;
+          _appNodeRestartPending = false;
+          unawaited(_applyPendingAppNode(rebuild));
+        } else {
+          perAppNodeNotice = '';
+        }
       } else {
         _vpnExpected = false;
         conn = ConnState.error;
@@ -508,6 +575,11 @@ class AppState extends ChangeNotifier {
         await YamabikoCore.stopVpn();
       } catch (_) {}
     }
+    if (conn != ConnState.connected) {
+      // The pin is persisted; the next connection builds from it.
+      _appNodeSyncPending = false;
+      _appNodeRestartPending = false;
+    }
     switchingTo = '';
     notifyListeners();
   }
@@ -534,6 +606,10 @@ class AppState extends ChangeNotifier {
     stats = null;
     paths = const [];
     lanesLive = const [];
+    perAppNodeSyncing = false;
+    perAppNodeNotice = '';
+    _appNodeSyncPending = false;
+    _appNodeRestartPending = false;
     namesReport = null;
     flows = const [];
     downKbps = 0;
@@ -559,20 +635,80 @@ class AppState extends ChangeNotifier {
 
   Future<void> updateNode(int index, NodeConfig n) async {
     if (index < 0 || index >= nodes.length) return;
+    final oldName = nodes[index].name;
     nodes[index] = n;
+    // A rename must not strand the references that name this node (app
+    // pins, 分流 lanes): they follow it. Only when the old name was
+    // unique — with duplicate names there is no telling whose reference
+    // it was, and those stay as they are.
+    var pinsMoved = false;
+    if (n.name != oldName &&
+        nodes.where((x) => x.name == oldName).isEmpty &&
+        nodes.where((x) => x.name == n.name).length == 1) {
+      if (perAppNode.values.contains(oldName)) {
+        // Values change, keys and their pin order do not.
+        perAppNode = <String, String>{
+          for (final e in perAppNode.entries)
+            e.key: e.value == oldName ? n.name : e.value,
+        };
+        pinsMoved = true;
+      }
+      if (lanes.values.contains(oldName)) {
+        lanes = <String, String>{
+          for (final e in lanes.entries)
+            e.key: e.value == oldName ? n.name : e.value,
+        };
+      }
+    }
     await _persist();
+    await _syncTileConfig(activeNode);
     notifyListeners();
-    if (index == activeIndex && conn == ConnState.connected) restart();
+    if (index == activeIndex && conn == ConnState.connected) {
+      restart();
+    } else if (pinsMoved && conn == ConnState.connected) {
+      // The renamed node's app lane is a new lane name: hot-sync it.
+      unawaited(_queueAppNodeSync());
+    }
   }
 
-  Future<void> removeNode(int index) async {
-    if (index < 0 || index >= nodes.length) return;
+  /// Why the node at [index] may not be deleted right now, or null when
+  /// it may. A connected default node and a node apps are pinned to are
+  /// both load-bearing: deleting either would silently reroute traffic,
+  /// so the user disconnects / unpins first. (A subscription refresh is
+  /// not a deletion the user asked for: pins to vanished nodes are kept
+  /// and fall back to the default node until the node returns.)
+  String? nodeRemovalBlockReason(int index) {
+    if (index < 0 || index >= nodes.length) return '节点不存在';
+    final name = nodes[index].name;
+    final reasons = <String>[];
+    if ((conn == ConnState.connected || conn == ConnState.starting) &&
+        index == activeIndex) {
+      reasons.add('「$name」是当前已连接的默认节点，请先断开连接再删除');
+    }
+    final pinned = perAppNode.values.where((v) => v == name).length;
+    if (pinned > 0) {
+      reasons.add('「$name」被 $pinned 个应用指定为单独节点，'
+          '请先在首页取消这些应用的指定再删除');
+    }
+    return reasons.isEmpty ? null : '${reasons.join('；')}。';
+  }
+
+  /// Deletes the node at [index]; returns '' when deleted, else why not
+  /// (see [nodeRemovalBlockReason]) and nothing is removed.
+  Future<String> removeNode(int index) async {
+    final blocked = nodeRemovalBlockReason(index);
+    if (blocked != null) return blocked;
     nodes.removeAt(index);
+    if (index < activeIndex) activeIndex--;
     if (activeIndex >= nodes.length) {
       activeIndex = nodes.isEmpty ? 0 : nodes.length - 1;
     }
-    await _persist();
+    // Notify before persisting: a dismissed Dismissible must leave the
+    // tree on the next frame, not after the writes finish.
     notifyListeners();
+    await _persist();
+    await _syncTileConfig(activeNode);
+    return '';
   }
 
   void setActive(int index) {
@@ -702,40 +838,215 @@ class AppState extends ChangeNotifier {
   void setPerAppMode(String v) {
     if (perAppMode == v) return;
     perAppMode = v;
+    // Priority 0 holds in every mode: switching to allow ticks pinned
+    // apps in, switching to block unticks them from the exclusions.
+    // (Like other per-app edits this reaches a running TUN on the next
+    // connection; pin changes themselves hot-update, see setPerAppNode.)
+    perApp = _withPinnedMembership(perApp, perAppMode);
     _persist();
+    unawaited(_syncTilePerApp());
     notifyListeners();
   }
 
   void setPerApp(List<String> packages) {
-    perApp = List<String>.from(packages);
+    // A pinned app cannot be unticked out of the TUN (allow) or ticked
+    // into the exclusions (block) from the 分应用代理 page either.
+    perApp = _withPinnedMembership(packages, perAppMode);
     _persist();
+    unawaited(_syncTilePerApp());
     notifyListeners();
   }
+
+  /// [list] adjusted so every pinned app is inside the TUN under [mode]:
+  /// allow gains the pinned packages, block loses them, off (everything
+  /// is in anyway) keeps the list untouched for the next mode switch.
+  List<String> _withPinnedMembership(List<String> list, String mode) {
+    if (mode == 'allow') {
+      final out = List<String>.from(list);
+      for (final pkg in perAppNode.keys) {
+        if (!out.contains(pkg)) out.add(pkg);
+      }
+      return out;
+    }
+    if (mode == 'block') {
+      return [
+        for (final pkg in list)
+          if (!perAppNode.containsKey(pkg)) pkg,
+      ];
+    }
+    return List<String>.from(list);
+  }
+
+  /// Whether the per-app list alone (priority 1) puts [pkg] in the TUN.
+  bool _inTunByList(String pkg) => switch (perAppMode) {
+    'allow' => perApp.contains(pkg),
+    'block' => !perApp.contains(pkg),
+    _ => true, // off: everything enters
+  };
+
+  /// Whether [pkg] effectively enters the TUN: a pin (priority 0) always
+  /// does, otherwise the per-app list decides.
+  bool _effectivelyInTun(String pkg) =>
+      perAppNode.containsKey(pkg) || _inTunByList(pkg);
 
   /// Lane name for a node an application is pinned to. Lane names are
   /// lower-case [a-z0-9-]; node names may not be, so they are folded.
   static String appLaneName(String node) =>
       'app-${node.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}';
 
-  /// The lanes perAppNode needs: lane name → node name, one per node.
+  /// The lanes perAppNode needs: lane name → node name, one per distinct
+  /// node, in the order nodes were first pinned to (toSet keeps first
+  /// occurrences, in pin order).
   Map<String, String> get appLanes => {
     for (final node in perAppNode.values.toSet()) appLaneName(node): node,
   };
 
-  /// Pins [pkg] to [node] (null: back to the default lane). Takes effect
-  /// on the next connection, like the rest of per-app routing.
-  void setPerAppNode(String pkg, String? node) {
+  /// Pins [pkg] to [node] (null/empty: unpin, back to priority 1).
+  ///
+  /// The pin is priority 0: pinning auto-ticks the app in allow mode and
+  /// auto-unticks it from the exclusions in block mode, so it always
+  /// enters the TUN. Unpinning deliberately does not touch the per-app
+  /// list — whatever the list says (including the tick pinning added)
+  /// is the user's priority-1 setting from then on.
+  ///
+  /// While connected this applies without a manual reconnect: when TUN
+  /// membership is unchanged the new lanes and the Kotlin package→node
+  /// mapping are hot-synced (the node connects in the background, apps
+  /// fall back to the default node until its lane is up); when
+  /// membership changed (pinning an app that was outside the TUN, or
+  /// unpinning one the list keeps outside) the TUN is rebuilt in the
+  /// background instead. Returns '' or a notice for the UI; a failure
+  /// never rolls the pin back.
+  Future<String> setPerAppNode(String pkg, String? node) async {
+    final pinning = node != null && node.isNotEmpty;
+    // No same-node early return: re-picking the same node re-runs the
+    // hot sync, which is the retry path after a failed one.
+    final wasInTun = _effectivelyInTun(pkg);
+    // Spread keeps pin order; assigning an existing key keeps its
+    // position, a new key appends (the app's pin order), removing one
+    // leaves the rest untouched.
     perAppNode = {...perAppNode};
-    if (node == null || node.isEmpty) {
-      perAppNode.remove(pkg);
-    } else {
+    if (pinning) {
       perAppNode[pkg] = node;
-      if (perAppMode == 'allow' && !perApp.contains(pkg)) {
-        perApp = [...perApp, pkg];
-      }
+      perApp = _withPinnedMembership(perApp, perAppMode);
+    } else {
+      perAppNode.remove(pkg);
     }
-    _persist();
+    final membershipChanged = wasInTun != _effectivelyInTun(pkg);
+    await _persist();
+    await _syncTileConfig(activeNode);
     notifyListeners();
+    if (conn == ConnState.starting) {
+      _appNodeSyncPending = true;
+      _appNodeRestartPending = _appNodeRestartPending || membershipChanged;
+      perAppNodeNotice = '正在连接，指定会在连接建立后自动应用。';
+      notifyListeners();
+      return perAppNodeNotice;
+    }
+    if (!isConnected) return '';
+    if (membershipChanged) {
+      unawaited(_restartForAppNode());
+      return '分应用名单变化，正在后台重建连接…';
+    }
+    return _queueAppNodeSync();
+  }
+
+  int _appNodeSyncQueued = 0;
+
+  /// Queues one hot sync behind any already running, so lane sets are
+  /// applied in pin-change order. Each sync reads the current state
+  /// when it runs, so a queued one always sends the latest pins.
+  Future<String> _queueAppNodeSync() {
+    _appNodeSyncQueued++;
+    perAppNodeSyncing = true;
+    notifyListeners();
+    final task = _appNodeSyncChain.then((_) async {
+      try {
+        return await _hotSyncAppNode();
+      } finally {
+        _appNodeSyncQueued--;
+        perAppNodeSyncing = _appNodeSyncQueued > 0;
+        notifyListeners();
+      }
+    });
+    _appNodeSyncChain = task.then<void>((_) {}, onError: (_) {});
+    return task;
+  }
+
+  /// Applies the current pins to the running tunnel. Lanes first
+  /// (POST /app-lanes: the core brings new app lanes up in the
+  /// background, falling back to the default node until they answer),
+  /// then the Kotlin package→node mapping — so a packet is never
+  /// judged onto a lane the core has not been told about yet. The
+  /// mapping is updated even when the lane POST fails: pinned apps
+  /// then ride the fallback instead of silently keeping the old node.
+  Future<String> _hotSyncAppNode() async {
+    if (!isConnected) return ''; // next connection builds from state
+    final problems = <String>[];
+    try {
+      final raw = await YamabikoCore.tunnelControl(
+        'POST',
+        '/app-lanes',
+        jsonEncode({'lanes': appLanes}),
+      );
+      final w = jsonDecode(raw);
+      final status = w is Map ? (w['status'] as num?)?.toInt() ?? 0 : 0;
+      final body = w is Map ? '${w['body'] ?? ''}' : '';
+      if (status == 200) {
+        final live = LaneView.listFromStatus(body);
+        if (live.isNotEmpty) lanesLive = live;
+      } else {
+        final msg = body.trim();
+        problems.add(msg.isEmpty ? '节点通道下发失败（$status）' : msg);
+      }
+    } catch (e) {
+      problems.add('节点通道下发失败：${_cleanError('$e')}');
+    }
+    try {
+      final applied = await YamabikoCore.updatePerAppNode(
+        Map<String, String>.from(perAppNode),
+      );
+      if (!applied) problems.add('应用映射更新失败：VPN 服务未在运行');
+    } catch (e) {
+      problems.add('应用映射更新失败：${_cleanError('$e')}');
+    }
+    if (!isConnected) return ''; // stopped mid-sync; state is saved
+    if (problems.isEmpty) {
+      perAppNodeNotice = '';
+      notifyListeners();
+      return '';
+    }
+    perAppNodeNotice =
+        '指定已保存，热更新未完全生效（${problems.join('；')}），'
+        '期间先按分应用规则走默认节点兜底。';
+    notifyListeners();
+    return perAppNodeNotice;
+  }
+
+  /// Rebuilds the TUN in the background after a pin changed who is in
+  /// it. start() re-reads the pins, lanes and list, so no separate hot
+  /// sync is needed on this path.
+  Future<void> _restartForAppNode() async {
+    await stop();
+    perAppNodeNotice = '分应用名单变化，正在后台重建连接…';
+    notifyListeners();
+    await start();
+    if (conn != ConnState.connected) {
+      perAppNodeNotice = '后台重建连接失败，指定已保存，重新连接后生效。';
+      notifyListeners();
+    }
+    // On success start() cleared the notice (or a pin made during the
+    // rebuild is being applied and owns it now).
+  }
+
+  /// A pin changed while starting, now that the tunnel is up.
+  Future<void> _applyPendingAppNode(bool rebuild) async {
+    if (!isConnected) return;
+    if (rebuild) {
+      await _restartForAppNode();
+    } else {
+      await _queueAppNodeSync();
+    }
   }
 
   void setIpLookup(bool v) {
@@ -1019,6 +1330,10 @@ class AppState extends ChangeNotifier {
       if (seen.add(n.name)) fresh.add(n);
     }
     final oldNames = subNodes.toSet();
+    // perAppNode is deliberately untouched: a pin whose node vanished
+    // from the subscription is kept and falls back to the per-app rules
+    // + default node until a node of that name returns. (Manual deletion
+    // of a pinned-to node is blocked instead, see removeNode.)
     nodes = [
       for (final n in nodes)
         if (!oldNames.contains(n.name)) n,
@@ -1032,6 +1347,7 @@ class AppState extends ChangeNotifier {
     subUpdated =
         '${now.year}-${two(now.month)}-${two(now.day)} ${two(now.hour)}:${two(now.minute)}';
     await _persist();
+    await _syncTileConfig(activeNode);
     notifyListeners();
     if (conn == ConnState.connected) restart();
     return '';

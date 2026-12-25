@@ -148,13 +148,29 @@ class _PerAppPageState extends State<PerAppPage> {
     }
   }
 
-  void _toggle(String pkg) {
+  void _toggle(_AppInfo app) {
     final s = AppState.instance;
+    // Priority 0: an app pinned to its own node always enters the TUN,
+    // so its tick here is not the user's to flip. Unpin it on the
+    // dashboard first. (AppState.setPerApp enforces this too.)
+    final pinnedNode = s.perAppNode[app.package];
+    if (pinnedNode != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '「${app.label}」已指定走「$pinnedNode」节点，优先走隧道；'
+            '在首页取消指定后才能改分应用名单',
+          ),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      return;
+    }
     final next = List<String>.from(s.perApp);
-    if (next.contains(pkg)) {
-      next.remove(pkg);
+    if (next.contains(app.package)) {
+      next.remove(app.package);
     } else {
-      next.add(pkg);
+      next.add(app.package);
     }
     s.setPerApp(next);
   }
@@ -232,7 +248,9 @@ class _PerAppPageState extends State<PerAppPage> {
                     : _autoSelect,
                 child: const Text('自动选择'),
               ),
-              if (s.perApp.isNotEmpty)
+              // Pinned apps survive 清空 (priority 0), so only offer it
+              // when something else is ticked.
+              if (s.perApp.any((p) => !s.perAppNode.containsKey(p)))
                 TextButton(
                   onPressed: () => s.setPerApp(const []),
                   child: const Text('清空'),
@@ -267,11 +285,25 @@ class _PerAppPageState extends State<PerAppPage> {
                   ),
                 ),
               ),
+              if (s.perAppNode.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 6, 22, 0),
+                  child: Text(
+                    '带节点胶囊的应用已指定单独节点（0 优先级，高于本页名单），'
+                    '始终走隧道，名单会自动保持。',
+                    style: TextStyle(
+                      fontSize: 12,
+                      // Palette accent (blue by default), despite the name.
+                      color: YamabikoColors.green,
+                    ),
+                  ),
+                ),
               if (s.isConnected)
                 const Padding(
                   padding: EdgeInsets.fromLTRB(22, 6, 22, 0),
                   child: Text(
-                    '改动在重新连接后生效。',
+                    '本页名单 / 模式改动在重新连接后生效；'
+                    '首页的应用单独节点改动会热更新，不用手动重连。',
                     style: TextStyle(
                       fontSize: 12,
                       color: YamabikoColors.orange,
@@ -313,7 +345,8 @@ class _PerAppPageState extends State<PerAppPage> {
                             app: a,
                             checked: checked,
                             enabled: on,
-                            onTap: on ? () => _toggle(a.package) : null,
+                            pinnedNode: s.perAppNode[a.package],
+                            onTap: on ? () => _toggle(a) : null,
                           );
                         },
                       ),
@@ -330,11 +363,13 @@ class _AppRow extends StatelessWidget {
   final _AppInfo app;
   final bool checked;
   final bool enabled;
+  final String? pinnedNode; // 指定单独节点 (priority 0), when pinned
   final VoidCallback? onTap;
   const _AppRow({
     required this.app,
     required this.checked,
     required this.enabled,
+    this.pinnedNode,
     this.onTap,
   });
 
@@ -374,6 +409,34 @@ class _AppRow extends StatelessWidget {
                   ],
                 ),
               ),
+              if (pinnedNode != null) ...[
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      // Palette accent (blue by default), despite the name.
+                      color: YamabikoColors.green.withValues(
+                        alpha: dark ? 0.22 : 0.13,
+                      ),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      pinnedNode!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: YamabikoColors.green,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               Icon(
                 checked ? Icons.check_circle : Icons.radio_button_unchecked,
                 size: 22,

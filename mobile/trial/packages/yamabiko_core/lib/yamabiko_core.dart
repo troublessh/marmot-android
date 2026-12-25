@@ -60,6 +60,21 @@ class YamabikoCore {
       }) ??
       false;
 
+  /// Hot-updates the per-app node pinning ([perAppNode]: package -> node
+  /// name, the same map [startVpn] takes) on the already-running VPN,
+  /// without restarting the tunnel or rebuilding the TUN adapter. Applies
+  /// to flows the core asks about after the update. Completes false when
+  /// the VPN is not running (nothing was applied and the VPN is not
+  /// started for this); true once the update was handed to the service.
+  /// An empty map turns pinning off.
+  static Future<bool> updatePerAppNode(
+    Map<String, String> perAppNode,
+  ) async =>
+      await _channel.invokeMethod<bool>('updatePerAppNode', {
+        'perAppNode': perAppNode,
+      }) ??
+      false;
+
   /// The launchable apps as JSON: [{"package", "label", "icon"}] (`icon` is a
   /// PNG path in the cache dir, "" when it could not be rendered).
   static Future<String> listApps() async =>

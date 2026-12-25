@@ -156,6 +156,7 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
             "logs" -> result.success(mobile.Mobile.logs())
             "version" -> result.success(mobile.Mobile.version())
             "startVpn" -> startVpn(call, result)
+            "updatePerAppNode" -> updatePerAppNode(call, result)
             "stopVpn" -> {
                 // Off the platform thread: this waits the interface out.
                 Thread {
@@ -247,6 +248,53 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
         }
         pendingVpn = result
         act.startActivityForResult(prepare, REQ_VPN)
+    }
+
+    /**
+     * Hot-updates the per-app node pinning on the running VPN service
+     * (package -> node name, the same map startVpn takes): the service
+     * swaps its mapping and clears its flow/UID caches in place, without
+     * rebuilding the TUN adapter or restarting the tunnel. Answers false
+     * when the VPN is not running — the update is not applied and the VPN
+     * is not started for it. An empty map turns pinning off, so the extra
+     * is sent even when it is "{}".
+     */
+    private fun updatePerAppNode(call: MethodCall, result: MethodChannel.Result) {
+        val args = call.arguments as? Map<*, *>
+        val nodeMap = (args?.get("perAppNode") as? Map<*, *>) ?: emptyMap<Any, Any>()
+        val perAppNodeJson = JSONObject().apply {
+            for ((k, v) in nodeMap) put(k.toString(), v.toString())
+        }.toString()
+        val ctx = appContext
+        if (ctx == null) {
+            result.success(false)
+            return
+        }
+        // Not running (never started, already stopped, or the core ended by
+        // itself): do not startService, which would create the service.
+        // tunnelRunning() covers the window where the core is up but the
+        // adapter is not established yet; the service re-checks and drops
+        // the update if it is no longer running by the time it arrives.
+        val coreUp = try {
+            mobile.Mobile.tunnelRunning()
+        } catch (_: Throwable) {
+            false
+        }
+        if (!coreUp && !vpnUp()) {
+            result.success(false)
+            return
+        }
+        try {
+            ctx.startService(
+                Intent()
+                    .setClassName(ctx.packageName, "${ctx.packageName}.YamabikoVpnService")
+                    .setAction(ACTION_UPDATE_PERAPP_NODE)
+                    .putExtra("perAppNodeJson", perAppNodeJson),
+            )
+            result.success(true)
+        } catch (_: Throwable) {
+            result.success(false)
+        }
     }
 
     private fun launchVpnService(
@@ -466,6 +514,9 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
     companion object {
         private const val CHANNEL = "yamabiko_core"
         private const val REQ_VPN = 0x7011
+
+        /** YamabikoVpnService's hot-update action (same string there). */
+        private const val ACTION_UPDATE_PERAPP_NODE = "dev.yamabiko.UPDATE_PERAPP_NODE"
 
         /** Set by YamabikoVpnService (same process) once establish() returned. */
         const val PROP_VPN_OURS = "yamabiko.vpn.ours"

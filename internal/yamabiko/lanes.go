@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"sort"
 	"strings"
+	"sync/atomic"
 
 	"github.com/AFK-in-RL/tsubasa/conf"
 	"github.com/AFK-in-RL/yamabiko/internal/names"
@@ -149,6 +150,33 @@ func splitLaneRules(addrRules []string, lanes map[string]string) (nets []laneNet
 // closed lane's are.
 const blockedLane = "block"
 
+// appLanePrefix names a per-application lane: app-<folded package>, set to a
+// node by the application over the control plane (POST /app-lanes), not by
+// the config's [lanes]. An application lane stands over every other rule,
+// and where its node has not answered yet -- or is not a node of the config
+// at all -- its connections go by the default lane meanwhile, never refused:
+// the user pinned an application to a node, not to a dead end. A config lane
+// keeps the old meaning: closed is refused.
+const appLanePrefix = "app-"
+
+func isAppLane(lane string) bool { return strings.HasPrefix(lane, appLanePrefix) }
+
+// validateAppLanes checks a set of application lanes as the control plane is
+// given it: every name an application lane's, every one set to some node. A
+// node the config has not is not refused here: the lane is closed, its
+// connections fall back to the default lane, and the status says why.
+func validateAppLanes(lanes map[string]string) error {
+	for lane, exit := range lanes {
+		if !isAppLane(lane) || len(lane) == len(appLanePrefix) {
+			return fmt.Errorf("lane %q is not an application lane (app-<app>)", lane)
+		}
+		if strings.TrimSpace(exit) == "" {
+			return fmt.Errorf("lane %q is set to no node", lane)
+		}
+	}
+	return nil
+}
+
 // laneRouting is which lane a packet, or a destination, goes by: the lane of
 // its name where the names desk knows one, or else of the narrowest network
 // that holds its address, in an address rule or in a list.
@@ -162,11 +190,43 @@ type laneRouting struct {
 	// pinned to a node goes by that node whatever it asks for. Private
 	// networks never reach here: the direct router takes them first.
 	appLane func(pkt []byte) string
+	// counters is what appLane has answered, for the status: how often it
+	// was asked, and how often it named a lane or none. Shared, not copied,
+	// when a config reload replaces the routing around the same callback.
+	counters *appLaneCounters
+}
+
+// appLaneCounters counts the application-lane callback's answers. A run
+// whose appLane was never reached -- the binding dropped it -- shows calls
+// at zero, which is how that failure is told from "no application pinned".
+type appLaneCounters struct {
+	calls atomic.Uint64 // packets asked about
+	hits  atomic.Uint64 // answered with a lane
+	empty atomic.Uint64 // answered with none
+}
+
+// setAppLane gives the routing its application-lane callback and the
+// counters that go with it. Before the routing is published, or not at all:
+// ofPacket reads both without a lock.
+func (r *laneRouting) setAppLane(fn func(pkt []byte) string) {
+	r.appLane = fn
+	if fn != nil && r.counters == nil {
+		r.counters = &appLaneCounters{}
+	}
 }
 
 func (r *laneRouting) ofPacket(pkt []byte) string {
 	if r.appLane != nil {
-		if lane := r.appLane(pkt); lane != "" {
+		lane := r.appLane(pkt)
+		if r.counters != nil {
+			r.counters.calls.Add(1)
+			if lane != "" {
+				r.counters.hits.Add(1)
+			} else {
+				r.counters.empty.Add(1)
+			}
+		}
+		if lane != "" {
 			return lane
 		}
 	}

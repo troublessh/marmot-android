@@ -212,7 +212,7 @@ class _MainShellState extends State<MainShell> {
           GlassTabItem(
             icon: Icons.grid_view_rounded,
             selectedIcon: Icons.grid_view_rounded,
-            label: '仪表盘',
+            label: '状态',
           ),
           GlassTabItem(
             icon: Icons.show_chart,

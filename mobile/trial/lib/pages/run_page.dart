@@ -1,9 +1,10 @@
-// Yamabiko Android client — the 仪表盘 (dashboard) page.
+// Yamabiko Android client — the 状态 (status) page.
 //
-// Laid out after the FlClash dashboard: the status card (state pill, exit
-// address with its tags, the big round switch, 运行时长 / 节点), 网络速度 as
-// one card with two inner tiles, 出站模式, 配置, and 链路详情 folded away until
-// asked for. 流量 lives in its own tab.
+// Two sections: 主节点 — the main node's card (big flag, name, address,
+// state pill, feature tags, the connect / disconnect button), 网络速度,
+// 节点测速, 出站模式, 配置, and 链路详情 folded away until asked for — and
+// 分流节点, the per-app pinned-node card (AppNodeCard), which shows its
+// own connection state. 流量 lives in its own tab.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -60,7 +61,7 @@ class _RunPageState extends State<RunPage> {
                     ),
                   ),
                 ),
-              const PageHeader(title: '仪表盘', trailing: ThemeToggle()),
+              const PageHeader(title: '状态', trailing: ThemeToggle()),
               Expanded(child: _overview(s, node, stats)),
             ],
           ),
@@ -116,6 +117,8 @@ class _RunPageState extends State<RunPage> {
               ),
             ),
           ),
+        // ---- 主节点 ----
+        const _SectionTitle('主节点'),
         if (node == null)
           const _NoNodeCard()
         else ...[
@@ -124,8 +127,9 @@ class _RunPageState extends State<RunPage> {
             _ErrorCard(s: s),
           _SpeedCard(s: s),
           _SpeedTestCard(s: s),
-          const _OutboundCard(),
-          const AppNodeCard(),
+          // Not const: it reads AppState in build, and a const widget is
+          // skipped on rebuild, which left it showing stale state.
+          _OutboundCard(),
           _ConfigCard(s: s, node: node),
           _DetailsToggle(
             open: _details,
@@ -144,6 +148,14 @@ class _RunPageState extends State<RunPage> {
             ),
           ],
         ],
+        // ---- 分流节点 ----
+        // The per-app pinned nodes, with their own connection state.
+        // Kept visible even with no main node: AppNodeCard handles the
+        // empty case itself, and the pins are independent of which node
+        // is the main one. Not const for the same reason as above (it
+        // also listens to AppState itself).
+        const _SectionTitle('分流节点'),
+        AppNodeCard(),
       ],
     );
   }
@@ -173,6 +185,23 @@ List<PathStat> visibleTracks(List<PathStat> all, int expected) {
   return sorted.take(expected).toList()..sort((a, b) => a.id.compareTo(b.id));
 }
 
+/// A section heading on the status page: 主节点 / 分流节点.
+class _SectionTitle extends StatelessWidget {
+  final String title;
+  const _SectionTitle(this.title);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 16, 2),
+      child: Text(
+        title,
+        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+      ),
+    );
+  }
+}
+
 class _NoNodeCard extends StatelessWidget {
   const _NoNodeCard();
 
@@ -196,9 +225,10 @@ class _NoNodeCard extends StatelessWidget {
   }
 }
 
-/// The status card, after the reference dashboard: a white card with the
-/// state on top, the exit address and its tags on the left, and the one big
-/// round switch on the right.
+/// The main node's card: the big flag and name, its address, the state
+/// pill, its feature tags, and the full-width connect / disconnect button.
+/// nodeFlag (geo.dart) reads the country out of the node name and returns
+/// the flag emoji itself, 🌐 when the name says nothing.
 class _StatusCard extends StatelessWidget {
   final AppState s;
   final StatsSnapshot? stats;
@@ -211,115 +241,83 @@ class _StatusCard extends StatelessWidget {
     final connected = s.isConnected;
     final busy = s.isBusy;
     final st = connected ? stats : null;
-    final accent = YamabikoColors.green;
-    final host = _hostOf(node.server);
     final chips = <String>[
       if (st != null) '质量 ${_qualityOf(st.rttMs)}',
       ...node.featureTags,
     ];
 
     return AppCard(
-      padding: const EdgeInsets.fromLTRB(20, 16, 16, 18),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            children: [
-              Icon(
-                Icons.sensors,
-                size: 18,
-                color: YamabikoColors.muted(context),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                '状态',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: YamabikoColors.muted(context),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: connected
-                      ? accent.withValues(alpha: 0.12)
-                      : (dark ? YamabikoColors.tileDark : YamabikoColors.tile),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  connected ? '运行中' : (busy ? '连接中' : '未运行'),
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: connected ? accent : YamabikoColors.muted(context),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
-                width: 46,
-                height: 46,
+                width: 64,
+                height: 64,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: dark ? YamabikoColors.tileDark : YamabikoColors.tile,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(18),
                 ),
                 child: Text(
                   nodeFlag(node.name),
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: YamabikoColors.muted(context),
-                  ),
+                  style: const TextStyle(fontSize: 36),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      host,
+                      node.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
                         letterSpacing: -0.3,
                       ),
                     ),
-                    if (chips.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (final c in chips)
-                            FeatureTag(c, green: c == '质量 优秀' || c == '质量 良好'),
-                        ],
+                    const SizedBox(height: 3),
+                    Text(
+                      node.server,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: YamabikoColors.muted(context),
                       ),
-                    ],
+                    ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              _SwitchButton(
-                connected: connected,
-                busy: busy,
-                onTap: () {
-                  HapticFeedback.mediumImpact();
-                  connected ? s.stop() : s.start();
-                },
-              ),
+              _StatusPill(connected: connected, busy: busy),
             ],
+          ),
+          if (chips.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final c in chips)
+                  FeatureTag(c, green: c == '质量 优秀' || c == '质量 良好'),
+              ],
+            ),
+          ],
+          const SizedBox(height: 16),
+          _ConnectButton(
+            connected: connected,
+            busy: busy,
+            onTap: () {
+              HapticFeedback.mediumImpact();
+              connected ? s.stop() : s.start();
+            },
           ),
           const SizedBox(height: 16),
           Row(
@@ -335,13 +333,43 @@ class _StatusCard extends StatelessWidget {
               Expanded(
                 child: _kv(
                   context,
-                  '节点',
-                  '${nodeFlag(node.name)} ${node.name}',
+                  '当前延迟',
+                  st != null ? '${st.rttMs.toStringAsFixed(0)} ms' : '—',
                 ),
               ),
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 已连接 / 连接中 / 未连接, beside the main node's name.
+class _StatusPill extends StatelessWidget {
+  final bool connected;
+  final bool busy;
+  const _StatusPill({required this.connected, required this.busy});
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final accent = YamabikoColors.green;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: connected
+            ? accent.withValues(alpha: 0.12)
+            : (dark ? YamabikoColors.tileDark : YamabikoColors.tile),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        connected ? '已连接' : (busy ? '连接中' : '未连接'),
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: connected ? accent : YamabikoColors.muted(context),
+        ),
       ),
     );
   }
@@ -366,12 +394,14 @@ Widget _kv(BuildContext context, String label, String value) {
   );
 }
 
-/// The big round switch of the status card.
-class _SwitchButton extends StatelessWidget {
+/// The main node's full-width connect / disconnect button. Same switch
+/// logic as the old round button: tap starts when stopped, stops when
+/// connected, and does nothing while a start/stop is in flight.
+class _ConnectButton extends StatelessWidget {
   final bool connected;
   final bool busy;
   final VoidCallback onTap;
-  const _SwitchButton({
+  const _ConnectButton({
     required this.connected,
     required this.busy,
     required this.onTap,
@@ -379,38 +409,60 @@ class _SwitchButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final accent = YamabikoColors.green;
+    final label = busy ? '连接中…' : (connected ? '断开' : '连接');
+    final fg = connected ? YamabikoColors.red : Colors.white;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: busy ? null : onTap,
       child: Container(
-        width: 58,
-        height: 58,
+        height: 48,
+        alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: accent,
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: accent.withValues(alpha: 0.38),
-              blurRadius: 18,
-              spreadRadius: 1,
-              offset: const Offset(0, 6),
-            ),
-          ],
+          color: connected
+              ? (dark ? YamabikoColors.tileDark : YamabikoColors.tile)
+              : accent,
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: connected
+              ? null
+              : [
+                  BoxShadow(
+                    color: accent.withValues(alpha: 0.32),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
         ),
-        child: busy
-            ? const Padding(
-                padding: EdgeInsets.all(18),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (busy)
+              const SizedBox(
+                width: 18,
+                height: 18,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
                   color: Colors.white,
                 ),
               )
-            : Icon(
+            else
+              Icon(
                 connected ? Icons.stop_rounded : Icons.play_arrow_rounded,
-                color: Colors.white,
-                size: 32,
+                color: fg,
+                size: 22,
               ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: fg,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -443,7 +495,9 @@ class _OutboundCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          const SplitControl(),
+          // Not const either: it reflects s.split, and a const child is
+          // not rebuilt when this card is.
+          SplitControl(),
           const SizedBox(height: 10),
           Text(
             s.split == SplitMode.global ? '所有公网流量均经隧道传输' : '智能分流本地直连与远端隧道流量',
@@ -456,11 +510,6 @@ class _OutboundCard extends StatelessWidget {
       ),
     );
   }
-}
-
-String _hostOf(String server) {
-  final i = server.lastIndexOf(':');
-  return i > 0 ? server.substring(0, i) : server;
 }
 
 String _qualityOf(double rttMs) {

@@ -31,6 +31,9 @@ func (f *flow) WritePacket(p []byte) {
 	f.mu.Unlock()
 }
 
+// LaneForPacket: no per-application lanes in this test.
+func (f *flow) LaneForPacket([]byte) string { return "" }
+
 func (f *flow) find(ok func([]byte) bool) []byte {
 	f.mu.Lock()
 	defer f.mu.Unlock()

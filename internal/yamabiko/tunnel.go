@@ -19,11 +19,11 @@ import (
 	"time"
 
 	"github.com/AFK-in-RL/tsubasa/conf"
-	"github.com/AFK-in-RL/yamabiko/internal/nat"
 	"github.com/AFK-in-RL/tsubasa/netcfg"
 	"github.com/AFK-in-RL/tsubasa/relay"
 	"github.com/AFK-in-RL/tsubasa/streamconn"
 	"github.com/AFK-in-RL/yamabiko/internal/names"
+	"github.com/AFK-in-RL/yamabiko/internal/nat"
 	"github.com/AFK-in-RL/yamabiko/internal/netstack"
 	"github.com/AFK-in-RL/yamabiko/internal/traffic"
 )
@@ -89,9 +89,10 @@ type Tunnel struct {
 }
 
 // Control asks the control plane as a local program would over HTTP -- GET
-// /status, POST /switch?exit=NAME, POST /switch?exit=NAME&lane=LANE, GET
-// /names, GET /logs -- without a port being open: it returns the status code
-// and the answer's body. A run in a phone's VPN service is asked this way by
+// /status, POST /switch?exit=NAME, POST /switch?exit=NAME&lane=LANE, POST
+// /app-lanes, GET /names, GET /logs -- without a port being open: it returns
+// the status code and the answer's body. A run in a phone's VPN service is
+// asked this way by
 // its application; a port on the loopback would answer every application on
 // the phone.
 func (t *Tunnel) Control(method, target string, body []byte) (status int, answer []byte) {
@@ -418,7 +419,7 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	}
 	if len(lanes) > 0 || desk != nil || opt.AppLane != nil { // without lanes, a list may still name networks to refuse
 		_, routing, _ := laneRoutingOf(doc, desk) // validated by prepare
-		routing.appLane = opt.AppLane
+		routing.setAppLane(opt.AppLane)
 		if desk != nil {
 			live.moved = func(string) { desk.DropAnswers() }
 		}

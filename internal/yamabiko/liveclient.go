@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -40,7 +41,9 @@ import (
 //
 // A lane of the config whose exit has not answered yet is closed: its
 // connections are refused, and go by no other exit meanwhile. A rule names a
-// lane where the exit matters.
+// lane where the exit matters. An application lane (app-*, set over the
+// control plane) is the exception: closed, its connections go by the default
+// lane meanwhile, counted as fallbacks, until its node answers.
 type liveClient struct {
 	ctx   context.Context
 	mux   *tunMux
@@ -61,7 +64,20 @@ type liveClient struct {
 	starting map[string]*liveStart // exit -> the client being brought up for it
 	old      []*liveRun            // no lane's any more, finishing their connections
 	refused  map[string]uint64     // lane -> packets refused while it was closed
-	changed  chan struct{}         // closed, and made anew, when at changes or a start fails
+	fallback map[string]uint64     // application lane -> connections sent by the default lane while it was closed
+	// fallbackTotal is fallback over every application lane, for the whole
+	// run: a lane removed and set again starts its own count over, this does
+	// not.
+	fallbackTotal uint64
+	// appLanes is the application lanes as last set over the control plane
+	// (setAppLanes), kept apart from want so that a config reload -- which
+	// replaces the config's lanes wholesale -- does not drop them, and a hot
+	// update does not drop the config's. appLanesSet: the control plane has
+	// spoken, so app-* entries in the config no longer seed appLanes (the
+	// file may still hold the set the run started with).
+	appLanes    map[string]string
+	appLanesSet bool
+	changed     chan struct{} // closed, and made anew, when at changes or a start fails
 }
 
 // defaultLane is the lane of every connection no rule sends by another.
@@ -124,6 +140,7 @@ func newLiveClient(ctx context.Context, mux *tunMux, names []string, nodes bool,
 		at:       map[string]*liveRun{defaultLane: {t: first, port: port, cancel: cancel, name: firstName, offset: max(0, slices.Index(names, firstName)), since: time.Now()}},
 		starting: map[string]*liveStart{},
 		refused:  map[string]uint64{},
+		fallback: map[string]uint64{},
 		changed:  make(chan struct{}),
 	}
 }
@@ -160,6 +177,7 @@ func (l *liveClient) MoveLane(lane, name string) (moveResult, error) {
 		res.From = prev.name
 	}
 	l.want[lane] = name
+	l.noteLaneExitLocked(lane, name)
 	l.reconcileLocked()
 	var failed error
 	for failed == nil {
@@ -196,6 +214,7 @@ func (l *liveClient) MoveLane(lane, name string) (moveResult, error) {
 	if failed != nil {
 		if l.want[lane] == name {
 			l.want[lane] = was // as it was: the client for name is given up, unless another lane wants it
+			l.noteLaneExitLocked(lane, was)
 			l.reconcileLocked()
 		}
 		l.mu.Unlock()
@@ -227,31 +246,122 @@ func lanePrefix(lane string) string {
 	return fmt.Sprintf("lane %q: ", lane)
 }
 
-// setLanes makes the lanes those of the config, each set to its exit and
+// noteLaneExitLocked keeps the remembered application lanes in step with a
+// lane moved by hand, so the next merge does not move it back. The caller
+// holds l.mu.
+func (l *liveClient) noteLaneExitLocked(lane, exit string) {
+	if isAppLane(lane) {
+		if _, ok := l.appLanes[lane]; ok {
+			l.appLanes[lane] = exit
+		}
+	}
+}
+
+// setLanes makes the config's lanes those given, each set to its exit and
 // routed as routing says, and returns at once: a lane's client is brought up
 // beside the others, for as long as it takes. A lane that is new is closed
-// until then; one set to another exit stays where it was. The default lane is
-// not among them.
+// until then; one set to another exit stays where it was. The default lane
+// is not among them.
+//
+// The application lanes are not the config's to drop: those set over the
+// control plane (setAppLanes) survive a config reload, and app-* entries in
+// the config only seed them until the control plane first speaks. The
+// routing a reload brings has no application-lane callback of its own --
+// that comes from the system, not the file -- so the callback and its
+// counters are carried over, and a nil routing leaves the routing as it is
+// rather than wiping it.
 func (l *liveClient) setLanes(lanes map[string]string, routing *laneRouting) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.routing.Store(routing)
+	if routing != nil {
+		if old := l.routing.Load(); old != nil {
+			switch {
+			case routing.appLane == nil && old.appLane != nil:
+				routing.appLane, routing.counters = old.appLane, old.counters
+			case routing.appLane != nil && routing.counters == nil:
+				routing.counters = old.counters
+			}
+		}
+		if routing.appLane != nil && routing.counters == nil {
+			routing.counters = &appLaneCounters{}
+		}
+		l.routing.Store(routing)
+	}
+	want := map[string]string{defaultLane: l.want[defaultLane]}
+	var seeded map[string]string
 	for lane, exit := range lanes {
-		if l.want[lane] != exit && !slices.Contains(l.names, exit) {
+		switch {
+		case lane == defaultLane:
+		case isAppLane(lane):
+			if seeded == nil {
+				seeded = map[string]string{}
+			}
+			seeded[lane] = exit
+		default:
+			want[lane] = exit
+		}
+	}
+	if !l.appLanesSet {
+		l.appLanes = seeded
+	}
+	for lane, exit := range l.appLanes {
+		want[lane] = exit
+	}
+	l.noteUnknownLanesLocked(want)
+	l.want = want
+	l.reconcileLocked()
+}
+
+// setAppLanes makes the application lanes those given -- the whole set: one
+// left out is removed, an empty set removes them all -- and returns at once,
+// a new lane's client brought up beside the others. The config's lanes, the
+// default lane, and the routing (the callback, the network rules, the names
+// desk) are untouched. Until a lane's node answers its connections go by the
+// default lane (place, runTo), so a hot update never black-holes an
+// application, and a lane set to a node the config has not is accepted the
+// same way, closed and falling back, for the status to explain.
+func (l *liveClient) setAppLanes(lanes map[string]string) error {
+	if err := validateAppLanes(lanes); err != nil {
+		return err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	app := make(map[string]string, len(lanes))
+	for lane, exit := range lanes {
+		app[lane] = strings.TrimSpace(exit)
+	}
+	// The config's lanes as they stand, not as the file last said: one moved
+	// by hand stays moved.
+	want := map[string]string{}
+	for lane, exit := range l.want {
+		if !isAppLane(lane) {
+			want[lane] = exit
+		}
+	}
+	for lane, exit := range app {
+		want[lane] = exit
+	}
+	l.noteUnknownLanesLocked(want)
+	l.appLanes, l.appLanesSet = app, true
+	l.want = want
+	l.reconcileLocked()
+	return nil
+}
+
+// noteUnknownLanesLocked says, once per change, which lanes are set to a node
+// the config has not, and what becomes of their connections meanwhile. The
+// caller holds l.mu, and l.want is still the set before the change.
+func (l *liveClient) noteUnknownLanesLocked(want map[string]string) {
+	for lane, exit := range want {
+		if lane == defaultLane || l.want[lane] == exit || slices.Contains(l.names, exit) {
+			continue
+		}
+		if isAppLane(lane) {
+			log.Printf("yamabiko: lane %q is set to %q, which is not a node of the config: its connections go by the default lane until it is set to one", lane, exit)
+		} else {
 			log.Printf("yamabiko: lane %q is set to %q, which is not a node of the config: it is closed, and its connections are refused, until it is set to one", lane, exit)
 		}
 	}
-	for lane := range l.want {
-		if _, keep := lanes[lane]; !keep && lane != defaultLane {
-			delete(l.want, lane)
-		}
-	}
-	for lane, exit := range lanes {
-		if lane != defaultLane {
-			l.want[lane] = exit
-		}
-	}
-	l.reconcileLocked()
 }
 
 // reconcileLocked brings what runs to what the lanes are set to. A lane goes
@@ -285,8 +395,17 @@ func (l *liveClient) reconcileLocked() {
 	for lane, r := range l.at {
 		if _, ok := l.want[lane]; !ok {
 			delete(l.at, lane)
-			delete(l.refused, lane)
 			l.releaseLocked(r)
+		}
+	}
+	for lane := range l.refused {
+		if _, ok := l.want[lane]; !ok {
+			delete(l.refused, lane)
+		}
+	}
+	for lane := range l.fallback {
+		if _, ok := l.want[lane]; !ok {
+			delete(l.fallback, lane)
 		}
 	}
 }
@@ -485,7 +604,9 @@ func (l *liveClient) underWay(r *liveRun) int {
 
 // place is the mux's placer (relay.TunPlacer): a packet of a lane goes to
 // that lane's client, or nowhere while the lane is closed; the rest are the
-// default lane's, which the mux has already.
+// default lane's, which the mux has already. An application lane closed --
+// its node not answered yet, not a node of the config, or not set at all --
+// is the exception: the packet is the default lane's, counted a fallback.
 func (l *liveClient) place(pkt []byte) (*tunPort, bool) {
 	routing := l.routing.Load()
 	if routing == nil {
@@ -500,11 +621,17 @@ func (l *liveClient) place(pkt []byte) (*tunPort, bool) {
 	if r := l.at[lane]; r != nil {
 		return r.port, true
 	}
+	if isAppLane(lane) {
+		l.noteFallbackLocked(lane)
+		return nil, false
+	}
 	l.refused[lane]++
 	return nil, true
 }
 
-// runTo is the client a connection to addr ("ip:port") goes by.
+// runTo is the client a connection to addr ("ip:port") goes by. A closed
+// application lane falls back to the default lane's client, as in place; a
+// closed config lane is refused.
 func (l *liveClient) runTo(addr string) (*liveRun, error) {
 	lane := defaultLane
 	if routing := l.routing.Load(); routing != nil {
@@ -517,8 +644,52 @@ func (l *liveClient) runTo(addr string) (*liveRun, error) {
 	if r := l.at[lane]; r != nil {
 		return r, nil
 	}
+	if isAppLane(lane) {
+		if r := l.at[defaultLane]; r != nil {
+			l.noteFallbackLocked(lane)
+			return r, nil
+		}
+	}
 	l.refused[lane]++
 	return nil, errLaneClosed
+}
+
+// noteFallbackLocked counts a connection of a closed application lane sent
+// by the default lane instead. The caller holds l.mu.
+func (l *liveClient) noteFallbackLocked(lane string) {
+	if l.fallback == nil {
+		l.fallback = map[string]uint64{}
+	}
+	l.fallback[lane]++
+	l.fallbackTotal++
+}
+
+// appLaneView is the application lanes' diagnostics, for the control plane:
+// what the callback answered, and how much fell back to the default lane.
+type appLaneView struct {
+	Calls    uint64 `json:"calls"`    // packets the callback was asked about
+	Hits     uint64 `json:"hits"`     // answered with a lane
+	Empty    uint64 `json:"empty"`    // answered with none
+	Fallback uint64 `json:"fallback"` // connections of a closed application lane sent by the default lane
+}
+
+// appLaneStats is appLaneView as it stands; false where this run has no
+// application-lane callback, and the status then says nothing of it.
+func (l *liveClient) appLaneStats() (appLaneView, bool) {
+	routing := l.routing.Load()
+	if routing == nil || routing.appLane == nil {
+		return appLaneView{}, false
+	}
+	var v appLaneView
+	if routing.counters != nil {
+		v.Calls = routing.counters.calls.Load()
+		v.Hits = routing.counters.hits.Load()
+		v.Empty = routing.counters.empty.Load()
+	}
+	l.mu.Lock()
+	v.Fallback = l.fallbackTotal
+	l.mu.Unlock()
+	return v, true
 }
 
 // laneView is one lane, for the control plane.
@@ -526,16 +697,18 @@ type laneView struct {
 	Name        string  `json:"name"`
 	Exit        string  `json:"exit"`               // the exit it is set to
 	On          string  `json:"on,omitempty"`       // the exit that has its new connections; none: closed
-	Closed      bool    `json:"closed"`             // its connections are refused
+	Closed      bool    `json:"closed"`             // no client yet: refused, or for an application lane fallen back
 	RTTMS       int64   `json:"rtt_ms,omitempty"`   // that exit's round trip, as its session measures it
 	Loss        float64 `json:"loss"`               // and the loss its session sees (0 without FEC)
 	Connections int     `json:"connections"`        // carried by that exit's client, this lane's and others'
 	Refused     uint64  `json:"refused"`            // packets refused while it was closed
+	Fallback    uint64  `json:"fallback"`           // application lane: connections sent by the default lane while closed
 	Problem     string  `json:"problem,omitempty"`  // why its exit's client is not up
 	Starting    bool    `json:"starting,omitempty"` // a client for the exit it is set to is being brought up
 }
 
-// Lanes lists the lanes the config named, by name; none without [lanes].
+// Lanes lists the lanes, the config's and the application lanes alike, by
+// name; none where there are neither.
 func (l *liveClient) Lanes() []laneView {
 	type row struct {
 		v laneView
@@ -547,7 +720,7 @@ func (l *liveClient) Lanes() []laneView {
 		if lane == defaultLane {
 			continue
 		}
-		v := laneView{Name: lane, Exit: exit, Refused: l.refused[lane]}
+		v := laneView{Name: lane, Exit: exit, Refused: l.refused[lane], Fallback: l.fallback[lane]}
 		r := l.at[lane]
 		if r != nil {
 			v.On = r.name

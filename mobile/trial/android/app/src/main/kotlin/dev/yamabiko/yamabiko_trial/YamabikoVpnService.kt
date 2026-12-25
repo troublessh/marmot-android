@@ -28,6 +28,7 @@ import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.ClosedByInterruptException
 import java.nio.channels.FileChannel
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * The system VPN, in the core's own adapter mode (yamabiko.RunTunnel).
@@ -61,19 +62,52 @@ class YamabikoVpnService : VpnService() {
      *  Dart side named the lanes in the config. Empty: no pinning. */
     @Volatile private var perAppLane: Map<String, String> = emptyMap()
 
-    /** Flow (5-tuple) -> lane, "" for the default lane. Asked once per flow
-     *  by the core; bounded so a long run cannot grow it without limit. */
+    /** Flow (5-tuple) -> lane. Asked once per flow by the core; bounded so
+     *  a long run cannot grow it without limit. Only pinned (non-empty)
+     *  lanes are cached, as with [uidLane]. */
     private val flowLane = object : LinkedHashMap<String, String>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) = size > 1024
     }
 
-    /** UID -> lane, resolved once per application. */
+    /** UID -> lane, resolved once per application. Only hits are cached:
+     *  an empty result (UID unknown, package unpinned) is never stored, so
+     *  a flow the system could not attribute yet is asked again next time
+     *  instead of being pinned to the default lane for the whole run. */
     private val uidLane = HashMap<Int, String>()
+
+    /** Per-app pinning diagnostics, counts only (never package names):
+     *  calls that entered the lookup, calls that returned a pinned lane,
+     *  getConnectionOwnerUid answering -1, and UIDs with no pinned package.
+     *  Cumulative for the service's lifetime; logged on every mapping
+     *  update and every [DIAG_EVERY] calls. */
+    private val diagCalls = AtomicLong(0L)
+    private val diagHits = AtomicLong(0L)
+    private val diagUidMiss = AtomicLong(0L)
+    private val diagNoMapping = AtomicLong(0L)
 
     private var reader: Thread? = null
     private val writeLock = Any()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_UPDATE_PERAPP_NODE) {
+            // Hot update of the per-app pinning: swap the mapping and clear
+            // the flow/UID caches in place. The TUN adapter and the tunnel
+            // are left exactly as they are; flows the core asks about from
+            // now on resolve against the new mapping.
+            if (!running && !starting) {
+                // Not running (the plugin normally refuses first, but the
+                // tunnel may have ended in between): never pull the VPN up
+                // for an update.
+                Log.i(TAG, "perApp update dropped: tunnel not running")
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            perAppLane = parsePerAppLane(intent?.getStringExtra(EXTRA_PERAPP_NODE_JSON) ?: "{}")
+            synchronized(flowLane) { flowLane.clear() }
+            synchronized(uidLane) { uidLane.clear() }
+            logDiag("update entries=${perAppLane.size}")
+            return START_STICKY
+        }
         if (intent?.getBooleanExtra(EXTRA_STOP, false) == true) {
             Log.i(TAG, "stop requested")
             // Told apart from the tunnel ending by itself: the app reads this
@@ -284,6 +318,14 @@ class YamabikoVpnService : VpnService() {
     private fun appLaneForPacket(packet: ByteArray): String {
         val pinned = perAppLane
         if (pinned.isEmpty() || Build.VERSION.SDK_INT < 29) return ""
+        val calls = diagCalls.incrementAndGet()
+        val lane = resolveAppLane(packet, pinned)
+        if (lane.isNotEmpty()) diagHits.incrementAndGet()
+        if (calls % DIAG_EVERY == 0L) logDiag("periodic")
+        return lane
+    }
+
+    private fun resolveAppLane(packet: ByteArray, pinned: Map<String, String>): String {
         val f = flowOf(packet) ?: return ""
         synchronized(flowLane) { flowLane[f.key]?.let { return it } }
         val lane = try {
@@ -291,8 +333,25 @@ class YamabikoVpnService : VpnService() {
         } catch (_: Throwable) {
             ""
         }
-        synchronized(flowLane) { flowLane[f.key] = lane }
+        // Empty results are not cached: the same flow asked again (a new
+        // connection reusing the 5-tuple, or attribution catching up) gets
+        // a fresh lookup instead of a remembered default lane. The identity
+        // check keeps a lookup that raced a hot update from re-caching a
+        // lane from the old mapping after the update cleared the caches.
+        if (lane.isNotEmpty() && perAppLane === pinned) {
+            synchronized(flowLane) { flowLane[f.key] = lane }
+        }
         return lane
+    }
+
+    /** One diagnostics line, counts only — no package names. */
+    private fun logDiag(reason: String) {
+        Log.i(
+            TAG,
+            "perApp diag ($reason): pinned=${perAppLane.size}" +
+                " calls=${diagCalls.get()} hits=${diagHits.get()}" +
+                " uidMiss=${diagUidMiss.get()} noMapping=${diagNoMapping.get()}",
+        )
     }
 
     @TargetApi(Build.VERSION_CODES.Q)
@@ -303,7 +362,10 @@ class YamabikoVpnService : VpnService() {
             InetSocketAddress(InetAddress.getByAddress(f.src), f.srcPort),
             InetSocketAddress(InetAddress.getByAddress(f.dst), f.dstPort),
         )
-        if (uid < 0) return ""
+        if (uid < 0) {
+            diagUidMiss.incrementAndGet()
+            return ""
+        }
         synchronized(uidLane) { uidLane[uid]?.let { return it } }
         // A shared UID may hold several packages; any pinned one names the lane.
         val pkgs = try {
@@ -321,7 +383,16 @@ class YamabikoVpnService : VpnService() {
                 }
             }
         }
-        synchronized(uidLane) { uidLane[uid] = lane }
+        if (lane.isEmpty()) {
+            // Not cached (see uidLane): an unpinned UID is re-resolved on
+            // its next flow, so a hot update needs no cache surgery beyond
+            // the clear it already does.
+            diagNoMapping.incrementAndGet()
+        } else if (perAppLane === pinned) {
+            // Identity check as in resolveAppLane: no stale lanes cached
+            // across a hot update.
+            synchronized(uidLane) { uidLane[uid] = lane }
+        }
         return lane
     }
 
@@ -663,6 +734,14 @@ class YamabikoVpnService : VpnService() {
         const val EXTRA_PERAPP_MODE = "perAppMode"
         const val EXTRA_PERAPP = "perApp"
         const val EXTRA_PERAPP_NODE_JSON = "perAppNodeJson"
+
+        /** Hot update of the per-app pinning (extra: [EXTRA_PERAPP_NODE_JSON],
+         *  package -> node JSON as at start). The plugin sends the same
+         *  string; it cannot reference this class. */
+        const val ACTION_UPDATE_PERAPP_NODE = "dev.yamabiko.UPDATE_PERAPP_NODE"
+
+        /** Log the per-app diagnostics every this many lookup calls. */
+        private const val DIAG_EVERY = 200L
         private const val V6_ADDR = "fd79:616d:6162::2"
 
         /** Set by the service (same process) once establish() returned. */

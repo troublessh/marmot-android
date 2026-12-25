@@ -163,7 +163,8 @@ class _NodesPageState extends State<NodesPage> {
                             Padding(
                               padding: EdgeInsets.fromLTRB(22, 12, 22, 0),
                               child: Text(
-                                '轻点选择节点，左滑可删除，或点击操作按钮复制分享链接与编辑参数。',
+                                '轻点选择节点，左滑可删除（已连接或被应用指定的节点需先断开 / 取消指定），'
+                                '或点击操作按钮复制分享链接与编辑参数。',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: YamabikoColors.muted(context),
@@ -212,6 +213,29 @@ class _EmptyNodes extends StatelessWidget {
   }
 }
 
+/// Why a node cannot be deleted yet, as a dialog. Deletion is blocked
+/// (not silently rerouted) for the connected default node and for nodes
+/// apps are pinned to; AppState.removeNode checks again on its side.
+void _showRemovalBlocked(BuildContext context, String reason) {
+  showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('不能删除这个节点'),
+      content: Text(reason),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: Text(
+            '知道了',
+            // Palette accent (blue by default), despite the name.
+            style: TextStyle(color: YamabikoColors.green),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _NodeRow extends StatelessWidget {
   final AppState s;
   final int index;
@@ -221,6 +245,10 @@ class _NodeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final n = s.nodes[index];
     final active = index == s.activeIndex;
+    final pinnedCount = s.perAppNode.values.where((v) => v == n.name).length;
+    final connectedHere =
+        active &&
+        (s.conn == ConnState.connected || s.conn == ConnState.starting);
     final tag = n.look.isNotEmpty
         ? 'Chrome'
         : (n.obfsPrefix == 'tls' ? 'TLS' : 'QUIC');
@@ -235,7 +263,27 @@ class _NodeRow extends StatelessWidget {
         padding: const EdgeInsets.only(right: 20),
         child: const Icon(Icons.delete_outline, color: Colors.white),
       ),
-      onDismissed: (_) => s.removeNode(index),
+      confirmDismiss: (_) async {
+        // The list may have changed under this row; only delete the
+        // node this row still shows.
+        if (index >= s.nodes.length || s.nodes[index].name != n.name) {
+          return false;
+        }
+        final blocked = s.nodeRemovalBlockReason(index);
+        if (blocked != null) {
+          _showRemovalBlocked(context, blocked);
+          return false;
+        }
+        return true;
+      },
+      onDismissed: (_) async {
+        // Checked again in AppState; a block here (state changed during
+        // the swipe) is reported instead of deleting.
+        final reason = await s.removeNode(index);
+        if (reason.isNotEmpty && context.mounted) {
+          _showRemovalBlocked(context, reason);
+        }
+      },
       child: InkWell(
         onTap: () => s.setActive(index),
         child: Padding(
@@ -287,6 +335,14 @@ class _NodeRow extends StatelessWidget {
                     Row(
                       children: [
                         _LookTag(tag),
+                        if (connectedHere) ...[
+                          const SizedBox(width: 6),
+                          const _LookTag('已连接'),
+                        ],
+                        if (pinnedCount > 0) ...[
+                          const SizedBox(width: 6),
+                          _LookTag('应用指定 ×$pinnedCount'),
+                        ],
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(

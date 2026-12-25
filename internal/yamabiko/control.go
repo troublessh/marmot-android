@@ -60,6 +60,7 @@ type connView struct {
 //	GET  /            -> JSON status (active exit, exits, path stats)
 //	GET  /status      -> same
 //	POST /switch?exit=NAME -> seamlessly switch the exit, returns new status
+//	POST /app-lanes   -> set the per-application lanes, returns new status
 //	GET  /metrics     -> Prometheus text
 //	GET  /healthz     -> "ok"
 //
@@ -195,6 +196,11 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 		if lv, ok := cli.(interface{ Lanes() []laneView }); ok {
 			if lanes := lv.Lanes(); len(lanes) > 0 {
 				m["lanes"] = lanes // each lane, the node it is set to and how that node is doing
+			}
+		}
+		if av, ok := cli.(interface{ appLaneStats() (appLaneView, bool) }); ok {
+			if stats, on := av.appLaneStats(); on {
+				m["app_lane"] = stats // the per-application callback's answers, and the fallbacks
 			}
 		}
 		return m
@@ -400,6 +406,48 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 		}
 		if err := cli.SwitchTo(idx); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, status())
+	})
+	// POST /app-lanes: the per-application lanes, set at once without a
+	// restart. The body is the whole set, {"lanes":{"app-<app>":"<node>"}}:
+	// a lane left out is removed, {} removes them all. Only app-* lanes are
+	// touched; the config's lanes and the routing stand. A new lane's client
+	// is brought up in the background and its connections go by the default
+	// lane until it answers, so the answer is the status as it stands now --
+	// poll /status for the lane to come on. A lane set to a node the config
+	// has not is accepted the same way, closed and falling back; a name that
+	// is not app-* or a lane set to no node is refused, 400, nothing changed.
+	mux.HandleFunc("/app-lanes", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		setter, ok := cli.(interface{ setAppLanes(map[string]string) error })
+		if !ok {
+			http.Error(w, "this run has no lanes", http.StatusBadRequest)
+			return
+		}
+		b, err := readLimited(r.Body, 1<<20)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		var in struct {
+			Lanes *map[string]string `json:"lanes"`
+		}
+		if err := decodeJSONStrict(b, &in); err != nil {
+			http.Error(w, "bad JSON: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		if in.Lanes == nil {
+			http.Error(w, `body must be {"lanes":{"app-<app>":"<node>",...}}`, http.StatusBadRequest)
+			return
+		}
+		if err := setter.setAppLanes(*in.Lanes); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		writeJSON(w, status())

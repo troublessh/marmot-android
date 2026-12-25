@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"log"
 	"runtime/debug"
 	"sync"
 	"time"
@@ -30,8 +31,10 @@ import (
 // of the application that sent it, or "". On Android the VPN service answers
 // with ConnectivityManager.getConnectionOwnerUid (API 29+) mapped through
 // the user's per-application node choices; flows are cached there, so this
-// is asked once per flow, not per packet. A flow that does not implement
-// it simply has no per-application lanes.
+// is asked once per flow, not per packet. StartTunnel takes an AppLaneFlow
+// itself, not a PacketFlow it tries to widen: through the gomobile binding
+// the widening assertion does not hold, and per-application lanes silently
+// never happened. A service with no per-application choices answers "".
 type AppLaneFlow interface {
 	PacketFlow
 	LaneForPacket(packet []byte) string
@@ -92,7 +95,7 @@ func (d *flowDevice) Close() error                 { return nil }
 // It returns an error, and leaves nothing running, if the configuration is
 // wrong, if a tunnel is running already, or if the tunnel has not come up
 // within twenty seconds.
-func StartTunnel(config, stateDir string, flow PacketFlow) (string, error) {
+func StartTunnel(config, stateDir string, flow AppLaneFlow) (string, error) {
 	if flow == nil {
 		return "", errors.New("no adapter was given")
 	}
@@ -117,10 +120,7 @@ func StartTunnel(config, stateDir string, flow PacketFlow) (string, error) {
 	ready := make(chan up, 1)
 	failed := make(chan error, 1)
 	go func() {
-		opt := yamabiko.TunnelOptions{StateDir: stateDir}
-		if af, ok := flow.(AppLaneFlow); ok {
-			opt.AppLane = af.LaneForPacket
-		}
+		opt := yamabiko.TunnelOptions{StateDir: stateDir, AppLane: flow.LaneForPacket}
 		err := yamabiko.RunTunnel(ctx, []byte(config), dev, opt,
 			func(s yamabiko.TunnelSettings, t *yamabiko.Tunnel) { ready <- up{s, t} })
 		tunnel.Lock()
@@ -137,6 +137,7 @@ func StartTunnel(config, stateDir string, flow PacketFlow) (string, error) {
 
 	select {
 	case u := <-ready:
+		log.Print("yamabiko: AppLane 已接通 (per-application lanes on)")
 		tunnel.Lock()
 		if tunnel.done == done {
 			tunnel.run = u.run
@@ -258,7 +259,9 @@ func ClearTunnelError() {
 // TunnelControl asks the running tunnel about itself, or tells it to change,
 // as a local program asks yamabiko's control address: method and target are
 // those of the request ("GET", "/status"; "POST", "/switch?exit=NAME";
-// "POST", "/switch?exit=NAME&lane=LANE"; "GET", "/names"), body its body. No
+// "POST", "/switch?exit=NAME&lane=LANE"; "POST", "/app-lanes" with body
+// {"lanes":{"app-<app>":"<node>",...}} to set the per-application lanes at
+// once, without a restart; "GET", "/names"), body its body. No
 // port is opened for this. The answer is JSON: {"status": the HTTP status,
 // "body": the answer's body as text}; with no tunnel running the status is
 // 503.
