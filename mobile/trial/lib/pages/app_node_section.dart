@@ -526,7 +526,7 @@ class _AppNodeCardState extends State<AppNodeCard> {
     if (s.nodes.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('尚未添加节点，先到「代理」页添加'),
+          content: Text('尚未添加节点，先到「节点」页添加'),
           duration: Duration(seconds: 2),
         ),
       );
@@ -1281,7 +1281,7 @@ class _PickNodeSheetState extends State<_PickNodeSheet> {
                     const Expanded(
                       child: Padding(
                         padding: EdgeInsets.symmetric(vertical: 12),
-                        child: Text('尚未添加节点，先到「代理」页添加'),
+                        child: Text('尚未添加节点，先到「节点」页添加'),
                       ),
                     )
                   else

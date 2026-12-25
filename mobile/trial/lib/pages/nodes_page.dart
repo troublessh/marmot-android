@@ -69,39 +69,63 @@ class _NodesPageState extends State<NodesPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              PageHeader(
-                title: '代理',
-                trailing: PopupMenuButton<String>(
-                  icon: Icon(Icons.add, color: YamabikoColors.green, size: 26),
-                  tooltip: '',
-                  onSelected: (v) {
-                    if (v == 'import') {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const ImportNodePage(),
+              const PageHeader(title: '节点'),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _HeaderButton(
+                        icon: Icons.link,
+                        label: '导入链接',
+                        filled: true,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const ImportNodePage(),
+                          ),
                         ),
-                      );
-                    } else if (v == 'sub') {
-                      Navigator.of(context).push(
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _HeaderButton(
+                        icon: Icons.add,
+                        label: '手动添加',
+                        filled: false,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const NodeEditPage(),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    // Subscription import keeps its own small entry so the
+                    // two main actions stay as designed.
+                    GestureDetector(
+                      onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => const SubscriptionPage(),
                         ),
-                      );
-                    } else {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const NodeEditPage(),
+                      ),
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: YamabikoColors.muted(
+                              context,
+                            ).withValues(alpha: 0.35),
+                          ),
                         ),
-                      );
-                    }
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
-                      value: 'import',
-                      child: Text('导入 tsubasa:// 链接'),
+                        child: Icon(
+                          Icons.rss_feed,
+                          size: 20,
+                          color: YamabikoColors.green,
+                        ),
+                      ),
                     ),
-                    PopupMenuItem(value: 'sub', child: Text('订阅链接…')),
-                    PopupMenuItem(value: 'manual', child: Text('手动添加节点')),
                   ],
                 ),
               ),
@@ -189,6 +213,59 @@ class _NodesPageState extends State<NodesPage> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Pill action under the 节点 title: filled accent for 导入链接,
+/// outlined accent text for 手动添加.
+class _HeaderButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool filled;
+  final VoidCallback onTap;
+  const _HeaderButton({
+    required this.icon,
+    required this.label,
+    required this.filled,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = filled ? Colors.white : YamabikoColors.green;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: 48,
+        decoration: BoxDecoration(
+          color: filled ? YamabikoColors.green : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          border: filled
+              ? null
+              : Border.all(
+                  color: YamabikoColors.muted(
+                    context,
+                  ).withValues(alpha: 0.35),
+                ),
+        ),
+        alignment: Alignment.center,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 18, color: color),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
