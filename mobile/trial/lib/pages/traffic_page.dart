@@ -35,7 +35,12 @@ class TrafficPage extends StatelessWidget {
             children: [
               const PageHeader(title: '流量'),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                padding: const EdgeInsets.fromLTRB(
+                  16,
+                  kPageHeaderContentGap,
+                  16,
+                  6,
+                ),
                 child: SegmentedControl<int>(
                   values: const [1, 7, 30],
                   labels: const ['日', '周', '月'],

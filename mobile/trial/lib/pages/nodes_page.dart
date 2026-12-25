@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../app_state.dart';
 import '../geo.dart';
 import '../models.dart';
+import '../relay_match.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'import_page.dart';
@@ -71,7 +72,12 @@ class _NodesPageState extends State<NodesPage> {
             children: [
               const PageHeader(title: '节点'),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                padding: const EdgeInsets.fromLTRB(
+                  16,
+                  kPageHeaderContentGap,
+                  16,
+                  10,
+                ),
                 child: Row(
                   children: [
                     Expanded(
@@ -334,7 +340,7 @@ class _NodeRow extends StatelessWidget {
     final active = index == s.activeIndex;
     final pinnedCount = s.perAppNode.values.where((v) => v == n.name).length;
     final relay = n.via.isNotEmpty;
-    final flag = nodeFlag(relay ? _relayExitName(n.name) : n.name);
+    final flag = nodeFlag(relay ? relayExitName(n.name) : n.name);
     final latency = s.latency[n.server];
     final probed = s.latency.containsKey(n.server);
     return Dismissible(
@@ -493,12 +499,12 @@ class _NodeRow extends StatelessWidget {
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _SubtitleLine(_relayLine(s, n)),
+                          _SubtitleLine(relaySubtitleLine(s.nodes, n)),
                           const SizedBox(height: 2),
-                          _SubtitleLine(_exitLine(s, n)),
+                          _SubtitleLine(exitSubtitleLine(s.nodes, n)),
                         ],
                       )
-                    : _SubtitleLine(_displayServer(n.server), mono: true),
+                    : _SubtitleLine(abbreviatedServer(n.server), mono: true),
               ),
             ],
           ),
@@ -551,15 +557,6 @@ class _PinnedTag extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Server address for display only: IPv6 literals lose their brackets
-/// ([2605:...]:46566 -> 2605:... · 46566) so the row reads cleaner.
-/// Storage, links and probing keep the original bracketed form.
-String _displayServer(String server) {
-  final m = RegExp(r'^\[(.+)\]:(\d+)$').firstMatch(server);
-  if (m != null) return '${m.group(1)} · ${m.group(2)}';
-  return server.replaceAll('[', '').replaceAll(']', '');
 }
 
 /// The round trip to a node, from [AppState.latency]: green under
@@ -644,53 +641,4 @@ class _NodeTabs extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Splits a relay node name at its via marker: "xhosts-UK-via-HK" is
-/// exit "xhosts-UK" through relay "HK". Null when the name carries no
-/// via marker to read the route from.
-(String, String)? _relayParts(String name) {
-  final m = RegExp(
-    r'^(.*?)[-_ ]via[-_ ](.+)$',
-    caseSensitive: false,
-  ).firstMatch(name.trim());
-  if (m == null) return null;
-  return (m.group(1)!, m.group(2)!);
-}
-
-/// The exit half of a relay name (for its flag), or the whole name.
-String _relayExitName(String name) => _relayParts(name)?.$1 ?? name;
-
-/// The host part of a host:port server (IPv6 brackets kept).
-String _hostOf(String server) {
-  final i = server.lastIndexOf(':');
-  return i <= 0 ? server : server.substring(0, i);
-}
-
-/// Upper subtitle line of a relay row: the relay node, matched to a
-/// saved direct node by host (the relay listens on another port of
-/// the same host); flag + that node's name, else flag + address.
-String _relayLine(AppState s, NodeConfig n) {
-  final host = _hostOf(n.server).toLowerCase();
-  for (final m in s.nodes) {
-    if (m.via.isEmpty && _hostOf(m.server).toLowerCase() == host) {
-      return '${nodeFlag(m.name)} ${m.name}';
-    }
-  }
-  final parts = _relayParts(n.name);
-  final flag = parts == null ? '🌐' : nodeFlag(parts.$2);
-  return '$flag ${_displayServer(n.server)}';
-}
-
-/// Lower subtitle line of a relay row: the exit node, matched to a
-/// saved direct node by the exit half of the relay name; flag + that
-/// node's name, else flag + the exit half itself.
-String _exitLine(AppState s, NodeConfig n) {
-  final exit = _relayExitName(n.name);
-  for (final m in s.nodes) {
-    if (m.via.isEmpty && m.name == exit) {
-      return '${nodeFlag(m.name)} ${m.name}';
-    }
-  }
-  return '${nodeFlag(exit)} $exit';
 }

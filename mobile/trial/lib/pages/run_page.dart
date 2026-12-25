@@ -1,11 +1,11 @@
 // Yamabiko Android client — the 状态 (status) page.
 //
 // Order down the page: 主节点 — the main node's card (big flag, name,
-// address, state pill, feature tags, the connect / disconnect button),
-// 出站模式, 配置, and 链路详情 folded away until asked for — then 分流节点,
-// the per-app pinned-node card (AppNodeCard), which shows its own
-// connection state, and finally 网络速度 and 节点测速: the speed cards sit
-// below the split nodes, not between the main node and them. 流量 lives
+// address, state pill, feature tags, the connect / disconnect button) —
+// then 出站模式, then 分流节点, the per-app pinned-node card (AppNodeCard),
+// which shows its own connection state, then 网络速度 and 节点测速 (the
+// speed cards sit below the split nodes, not between the main node and
+// them), and finally 链路详情 folded away until asked for. 流量 lives
 // in its own tab.
 
 import 'package:flutter/material.dart';
@@ -73,12 +73,15 @@ class _RunPageState extends State<RunPage> {
   }
 
   Widget _overview(AppState s, NodeConfig? node, StatsSnapshot? stats) {
+    // Title-to-content gap is the reference the other tabs align to:
+    // this list's 4pt top padding plus the first section title's 16pt
+    // (or the update banner's 16pt below) equals kPageHeaderContentGap.
     return ListView(
       padding: const EdgeInsets.only(top: 4, bottom: 104),
       children: [
         if (s.updateAvailable != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             child: GestureDetector(
               onTap: () => onUpdateTap(context),
               child: Container(
@@ -130,7 +133,21 @@ class _RunPageState extends State<RunPage> {
           // Not const: it reads AppState in build, and a const widget is
           // skipped on rebuild, which left it showing stale state.
           _OutboundCard(),
-          _ConfigCard(s: s, node: node),
+        ],
+        // ---- 分流节点 ----
+        // The per-app pinned nodes, with their own connection state,
+        // right under 出站模式. Kept visible even with no main node:
+        // AppNodeCard handles the empty case itself, and the pins are
+        // independent of which node is the main one. Not const for the
+        // same reason as above (it also listens to AppState itself).
+        const _SectionTitle('分流节点'),
+        AppNodeCard(),
+        // Speed below the split nodes: 网络速度 and 节点测速 are reference
+        // numbers, so they sit below instead of pushing them down.
+        // 链路详情 comes last, folded away until asked for.
+        if (node != null) ...[
+          _SpeedCard(s: s),
+          _SpeedTestCard(s: s),
           _DetailsToggle(
             open: _details,
             summary: _detailsSummary(s, stats, node.paths),
@@ -147,21 +164,6 @@ class _RunPageState extends State<RunPage> {
               paths: s.paths,
             ),
           ],
-        ],
-        // ---- 分流节点 ----
-        // The per-app pinned nodes, with their own connection state,
-        // right under the main node's own cards. Kept visible even with
-        // no main node: AppNodeCard handles the empty case itself, and
-        // the pins are independent of which node is the main one. Not
-        // const for the same reason as above (it also listens to
-        // AppState itself).
-        const _SectionTitle('分流节点'),
-        AppNodeCard(),
-        // Speed last: 网络速度 and 节点测速 are reference numbers, so they
-        // sit below the split nodes instead of pushing them down.
-        if (node != null) ...[
-          _SpeedCard(s: s),
-          _SpeedTestCard(s: s),
         ],
       ],
     );
@@ -568,61 +570,6 @@ class _ErrorCard extends StatelessWidget {
               ),
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-/// 配置: the node in use — its name and address.
-class _ConfigCard extends StatelessWidget {
-  final AppState s;
-  final NodeConfig node;
-  const _ConfigCard({required this.s, required this.node});
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.description_outlined,
-                size: 18,
-                color: YamabikoColors.muted(context),
-              ),
-              const SizedBox(width: 6),
-              const Text(
-                '配置',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-              ),
-              const Spacer(),
-              Text(
-                '已激活',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: YamabikoColors.muted(context),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            '${nodeFlag(node.name)} ${node.name}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            node.server,
-            style: TextStyle(
-              fontSize: 13,
-              color: YamabikoColors.muted(context),
-            ),
-          ),
         ],
       ),
     );

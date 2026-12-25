@@ -30,6 +30,14 @@ class ContentWidth extends StatelessWidget {
   }
 }
 
+/// Extra space between a [PageHeader] and the page's first content block,
+/// on top of the header's own 6pt bottom padding — 26pt in total, matching
+/// the 状态 (home) page, where the list's 4pt top padding plus the first
+/// section title's 16pt top padding add up to this. Every tab page aligns
+/// its first block to the same gap: pages whose first block carries its
+/// own top padding (a section label's 16pt) add only the remainder.
+const double kPageHeaderContentGap = 20;
+
 /// A page's big title with an optional trailing widget (e.g. the moon).
 class PageHeader extends StatelessWidget {
   final String title;

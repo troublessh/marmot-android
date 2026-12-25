@@ -42,6 +42,10 @@ class _SettingsPageState extends State<SettingsPage> {
               Expanded(
                 child: ListView(
                   padding: EdgeInsets.only(
+                    // First section label carries 16pt of its own; the
+                    // remainder aligns the gap under the header with the
+                    // 状态 page (see kPageHeaderContentGap).
+                    top: kPageHeaderContentGap - 16,
                     bottom: MediaQuery.paddingOf(context).bottom + 104,
                   ),
                   children: [
