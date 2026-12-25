@@ -1,1 +1,1 @@
-{"apks":{"arm64-v8a":{"sha256":"20203b59e36e6e0e8583ee5c269d36c89907563e07f126fea15a1b250913531e","size":63151092,"url":"https://abraced.com/zbasa/zbasa-2.10.1-android-arm64.apk"}},"notes":"中继节点名字匹配修复，各页标题间距对齐，状态页重排去掉配置栏；紧凑列表与直连/中继标签保持","version":"2.10.1"}
+{"apks":{"arm64-v8a":{"sha256":"d045dd3d0d0a9e09e264cc7038c6a914826d2bed8a99fb45089247bf181dfe09","size":63151092,"url":"https://abraced.com/zbasa/zbasa-2.10.2-android-arm64.apk"}},"notes":"中继节点延迟标注中转/出口，连上显示端到端出口延迟；紧凑列表与直连/中继标签保持","version":"2.10.2"}
