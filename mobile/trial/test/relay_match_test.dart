@@ -182,4 +182,23 @@ void main() {
           'node.example.com · 52000');
     });
   });
+
+  group('relay country reads the exit half only', () {
+    test('script-built name groups by exit, not the relay place', () {
+      // osaka (5) outranks lax (3) on longest-keyword wins, so the
+      // whole name read as Japan and the node missed the US group.
+      expect(nodeCountryCode('Serverhost-LAX-via-Oracle-A1-Osaka'), 'us');
+      expect(nodeFlag('Serverhost-LAX-via-Oracle-A1-Osaka'), '🇺🇸');
+    });
+
+    test('manual relay name keeps grouping by exit', () {
+      expect(nodeCountryCode('xhosts-UK-via-HK'), 'gb');
+      expect(nodeCountryCode('xhosts-UK-via-V6VPS-HK-V4'), 'gb');
+    });
+
+    test('direct names are untouched', () {
+      expect(nodeCountryCode('Oracle-A1-Osaka'), 'jp');
+      expect(nodeCountryCode('Serverhost-LAX'), 'us');
+    });
+  });
 }

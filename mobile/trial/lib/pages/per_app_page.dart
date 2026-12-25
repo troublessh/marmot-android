@@ -337,10 +337,48 @@ class _PerAppPageState extends State<PerAppPage> {
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
                 child: TextField(
                   onChanged: (v) => setState(() => _query = v),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     hintText: '搜索应用',
-                    prefixIcon: Icon(Icons.search, size: 20),
+                    hintStyle: TextStyle(
+                      color: YamabikoColors.muted(context),
+                    ),
+                    prefixIcon: Icon(
+                      Icons.search,
+                      size: 20,
+                      color: YamabikoColors.muted(context),
+                    ),
                     isDense: true,
+                    filled: true,
+                    fillColor:
+                        Theme.of(context).brightness == Brightness.dark
+                        ? YamabikoColors.cardDark
+                        : YamabikoColors.field,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide(
+                        color: YamabikoColors.muted(
+                          context,
+                        ).withValues(alpha: 0.25),
+                      ),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide(
+                        color: YamabikoColors.muted(
+                          context,
+                        ).withValues(alpha: 0.25),
+                      ),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide(
+                        color: YamabikoColors.green.withValues(alpha: 0.7),
+                      ),
+                    ),
                   ),
                 ),
               ),

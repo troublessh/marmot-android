@@ -142,7 +142,16 @@ _Country _countryOf(String nodeName) {
 }
 
 _Country _detectCountry(String nodeName) {
-  final name = nodeName.trim();
+  // A relay name ("Serverhost-LAX-via-Oracle-A1-Osaka") groups by its
+  // exit, so only the half before the via marker is read; the whole
+  // name lets the relay half's longer place word (osaka) outrank the
+  // exit's (lax) and the node lands in the relay's country group.
+  // geo.dart's _detectCode does the same; keep the two in step.
+  final via = RegExp(
+    r'^(.*?)[-_ ]via[-_ ](.+)$',
+    caseSensitive: false,
+  ).firstMatch(nodeName.trim());
+  final name = (via?.group(1) ?? nodeName).trim();
   if (name.isEmpty) return _otherCountry;
   final lower = name.toLowerCase();
 

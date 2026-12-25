@@ -155,7 +155,19 @@ String? _countryCode(String name) {
 }
 
 String? _detectCode(String name) {
-  final s = name.trim();
+  // A relay name ("Serverhost-LAX-via-Oracle-A1-Osaka") carries two
+  // places; the country is the exit's, so only the half before the
+  // via marker is read. Reading the whole name lets the relay half
+  // outrank the exit whenever its place word is longer (osaka, 5,
+  // beats lax, 3 — the node landed in the Japan group). The manual
+  // "xhosts-UK-via-HK" only grouped right by luck: uk is a keyword,
+  // HK a code token from the later tier. _detectCountry in
+  // pages/app_node_section.dart does the same; keep the two in step.
+  final via = RegExp(
+    r'^(.*?)[-_ ]via[-_ ](.+)$',
+    caseSensitive: false,
+  ).firstMatch(name.trim());
+  final s = (via?.group(1) ?? name).trim();
   if (s.isEmpty) return null;
   final lower = s.toLowerCase();
 

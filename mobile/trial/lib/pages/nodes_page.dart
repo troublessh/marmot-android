@@ -140,10 +140,50 @@ class _NodesPageState extends State<NodesPage> {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
                   child: TextField(
                     onChanged: (v) => setState(() => _query = v),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       hintText: '搜索节点',
-                      prefixIcon: Icon(Icons.search, size: 20),
+                      hintStyle: TextStyle(
+                        color: YamabikoColors.muted(context),
+                      ),
+                      prefixIcon: Icon(
+                        Icons.search,
+                        size: 20,
+                        color: YamabikoColors.muted(context),
+                      ),
                       isDense: true,
+                      filled: true,
+                      // Same capsule track as the 直连 / 中继 tabs below:
+                      // card tone in dark, field tone in light, muted rim.
+                      fillColor:
+                          Theme.of(context).brightness == Brightness.dark
+                          ? YamabikoColors.cardDark
+                          : YamabikoColors.field,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(999),
+                        borderSide: BorderSide(
+                          color: YamabikoColors.muted(
+                            context,
+                          ).withValues(alpha: 0.25),
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(999),
+                        borderSide: BorderSide(
+                          color: YamabikoColors.muted(
+                            context,
+                          ).withValues(alpha: 0.25),
+                        ),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(999),
+                        borderSide: BorderSide(
+                          color: YamabikoColors.green.withValues(alpha: 0.7),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -182,21 +222,17 @@ class _NodesPageState extends State<NodesPage> {
                                 ),
                               )
                             else
-                              AppCard(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 4,
-                                ),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                                 child: Column(
                                   children: [
-                                    for (var k = 0; k < shown.length; k++) ...[
-                                      if (k > 0)
-                                        const Divider(
-                                          height: 1,
-                                          indent: 16,
-                                          endIndent: 16,
+                                    for (final i in shown)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 10,
                                         ),
-                                      _NodeRow(s: s, index: shown[k]),
-                                    ],
+                                        child: _NodeRow(s: s, index: i),
+                                      ),
                                   ],
                                 ),
                               ),
@@ -346,7 +382,10 @@ class _NodeRow extends StatelessWidget {
       key: ValueKey('node-$index-${n.server}-${n.name}'),
       direction: DismissDirection.endToStart,
       background: Container(
-        color: YamabikoColors.red,
+        decoration: BoxDecoration(
+          color: YamabikoColors.red,
+          borderRadius: BorderRadius.circular(18),
+        ),
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 20),
         child: const Icon(Icons.delete_outline, color: Colors.white),
@@ -372,48 +411,73 @@ class _NodeRow extends StatelessWidget {
           _showRemovalBlocked(context, reason);
         }
       },
-      child: InkWell(
-        onTap: () => s.setActive(index),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 2, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // First line, top-aligned: select circle, flag, name
-              // (one line, ellipsised), pinned capsule, latency, menu.
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Icon(
-                    active
-                        ? Icons.check_circle
-                        : Icons.radio_button_unchecked,
-                    size: 20,
-                    color: active
-                        ? YamabikoColors.green
-                        : YamabikoColors.muted(context),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(flag, style: const TextStyle(fontSize: 17)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      n.name,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        height: 1.25,
+      // Each node is its own card; the selected one gets a green
+      // frame instead of a radio circle. Tapping the card selects it.
+      child: Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).brightness == Brightness.dark
+              ? YamabikoColors.cardDark
+              : YamabikoColors.card,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: active
+                ? const Color(0xFF35D07F)
+                : YamabikoColors.muted(context).withValues(alpha: 0.25),
+            width: active ? 1.5 : 1,
+          ),
+        ),
+        child: InkWell(
+          onTap: () => s.setActive(index),
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Text(flag, style: const TextStyle(fontSize: 17)),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              n.name,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                height: 1.25,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (pinnedCount > 0) ...[
+                            const SizedBox(width: 6),
+                            _PinnedTag(pinnedCount),
+                          ],
+                        ],
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                      const SizedBox(height: 2),
+                      if (relay) ...[
+                        _SubtitleLine(relaySubtitleLine(s.nodes, n)),
+                        const SizedBox(height: 2),
+                        _SubtitleLine(exitSubtitleLine(s.nodes, n)),
+                      ] else
+                        _SubtitleLine(
+                          abbreviatedServer(n.server),
+                          mono: true,
+                        ),
+                    ],
                   ),
-                  if (pinnedCount > 0) ...[
-                    const SizedBox(width: 6),
-                    _PinnedTag(pinnedCount),
-                  ],
-                  const SizedBox(width: 8),
-                  _LatencyText(reading: latency),
+                ),
+                const SizedBox(width: 8),
+                _LatencyText(reading: latency),
                   PopupMenuButton<String>(
                     icon: Icon(
                       Icons.more_horiz,
@@ -481,31 +545,36 @@ class _NodeRow extends StatelessWidget {
                         }
                       }
                     },
+                    // Surface/radius/rim come from popupMenuTheme; the
+                    // destructive entry is red, the rest inherit the
+                    // theme text style.
+                    offset: const Offset(0, 6),
                     itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'copy', child: Text('复制链接')),
-                      PopupMenuItem(value: 'edit', child: Text('编辑')),
-                      PopupMenuItem(value: 'delete', child: Text('删除')),
+                      PopupMenuItem(
+                        value: 'copy',
+                        height: 44,
+                        padding: EdgeInsets.symmetric(horizontal: 18),
+                        child: Text('复制链接'),
+                      ),
+                      PopupMenuItem(
+                        value: 'edit',
+                        height: 44,
+                        padding: EdgeInsets.symmetric(horizontal: 18),
+                        child: Text('编辑'),
+                      ),
+                      PopupMenuItem(
+                        value: 'delete',
+                        height: 44,
+                        padding: EdgeInsets.symmetric(horizontal: 18),
+                        child: Text(
+                          '删除',
+                          style: TextStyle(color: YamabikoColors.red),
+                        ),
+                      ),
                     ],
                   ),
-                ],
-              ),
-              // Subtitle, indented under the name: the address for a
-              // direct node; for a relay node two lines, relay node
-              // above exit node, no labels or arrows.
-              Padding(
-                padding: const EdgeInsets.only(left: 62, top: 3),
-                child: relay
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _SubtitleLine(relaySubtitleLine(s.nodes, n)),
-                          const SizedBox(height: 2),
-                          _SubtitleLine(exitSubtitleLine(s.nodes, n)),
-                        ],
-                      )
-                    : _SubtitleLine(abbreviatedServer(n.server), mono: true),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -543,7 +612,7 @@ class _PinnedTag extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-        color: YamabikoColors.greenSoft,
+        color: YamabikoColors.green.withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
@@ -564,7 +633,8 @@ class _PinnedTag extends StatelessWidget {
 /// first relay, so it is labelled 中转 and left muted — colouring it
 /// green would rank it against direct exits it never measured. The
 /// connected relay node instead shows the tunnel's end-to-end RTT,
-/// labelled 出口. Plain coloured text, top-aligned with the name line.
+/// labelled 出口. Same-colour translucent capsule, top-aligned
+/// with the name line.
 class _LatencyText extends StatelessWidget {
   final LatencyReading reading;
   const _LatencyText({required this.reading});
@@ -576,7 +646,7 @@ class _LatencyText extends StatelessWidget {
     final color = !reading.probed || ms == null || hop
         ? YamabikoColors.muted(context)
         : (ms < 120
-              ? YamabikoColors.green
+              ? const Color(0xFF35D07F)
               : (ms < 300 ? YamabikoColors.orange : YamabikoColors.red));
     final String text;
     if (!reading.probed) {
@@ -590,9 +660,20 @@ class _LatencyText extends StatelessWidget {
         LatencyKind.endToEnd => '出口 ${ms}ms',
       };
     }
-    return Text(
-      text,
-      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
     );
   }
 }

@@ -155,6 +155,42 @@ ThemeData _theme(Brightness b) {
     // palette): the M3 defaults pick a light on-secondary-container colour in
     // the dark theme and the icon vanishes. The accent itself reads on the
     // tint in both themes; unselected icons use the muted grey.
+    // Overlay menus follow the card language instead of the Material
+    // defaults: card surface (cardDark in dark), large radius, muted rim,
+    // no seed tint. Covers the node ⋯ menu and any future popup menu;
+    // dialogs and bottom sheets get the same surface so every floating
+    // panel in the app matches.
+    popupMenuTheme: PopupMenuThemeData(
+      color: dark ? YamabikoColors.cardDark : YamabikoColors.card,
+      surfaceTintColor: Colors.transparent,
+      elevation: 8,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: (dark
+                  ? YamabikoColors.mutedDark
+                  : YamabikoColors.mutedLight)
+              .withValues(alpha: 0.25),
+        ),
+      ),
+      textStyle: TextStyle(
+        fontSize: 15,
+        color: dark ? Colors.white : const Color(0xFF1C1C1E),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: dark ? YamabikoColors.cardDark : YamabikoColors.card,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: dark ? YamabikoColors.cardDark : YamabikoColors.card,
+      surfaceTintColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      clipBehavior: Clip.antiAlias,
+    ),
     navigationBarTheme: NavigationBarThemeData(
       indicatorColor: YamabikoColors.greenSoft,
       iconTheme: WidgetStateProperty.resolveWith(

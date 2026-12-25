@@ -111,4 +111,4 @@ class YamabikoColors {
 }
 
 /// The app's own release, shown at the foot of the settings page.
-const String kAppVersion = '2.10.2';
+const String kAppVersion = '2.10.3';
