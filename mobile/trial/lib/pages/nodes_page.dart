@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../geo.dart';
+import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'import_page.dart';
@@ -121,6 +122,8 @@ class _NodesPageState extends State<NodesPage> {
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                   child: _NodeTabs(
                     tab: _tab,
+                    directCount: s.nodes.where((n) => n.via.isEmpty).length,
+                    relayCount: s.nodes.where((n) => n.via.isNotEmpty).length,
                     onChanged: (v) => setState(() => _tab = v),
                   ),
                 ),
@@ -135,19 +138,6 @@ class _NodesPageState extends State<NodesPage> {
                             bottom: MediaQuery.paddingOf(context).bottom + 104,
                           ),
                           children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(22, 4, 22, 6),
-                              child: Text(
-                                q.isEmpty
-                                    ? '${_tab == 1 ? '中继' : '直连'}节点（${shown.length}）'
-                                    : '${_tab == 1 ? '中继' : '直连'}节点 · 匹配 ${shown.length}',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: YamabikoColors.muted(context),
-                                ),
-                              ),
-                            ),
                             if (shown.isEmpty)
                               Padding(
                                 padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
@@ -183,8 +173,8 @@ class _NodesPageState extends State<NodesPage> {
                             Padding(
                               padding: EdgeInsets.fromLTRB(22, 12, 22, 0),
                               child: Text(
-                                '轻点选择节点，左滑可删除（已连接或被应用指定的节点需先断开 / 取消指定），'
-                                '或点击操作按钮复制分享链接与编辑参数。',
+                                '轻点选择节点，点 ⋯ 复制链接、编辑或删除，左滑也可删除'
+                                '（已连接或被应用指定的节点需先断开 / 取消指定）。',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: YamabikoColors.muted(context),
@@ -266,15 +256,10 @@ class _NodeRow extends StatelessWidget {
     final n = s.nodes[index];
     final active = index == s.activeIndex;
     final pinnedCount = s.perAppNode.values.where((v) => v == n.name).length;
-    final connectedHere =
-        active &&
-        (s.conn == ConnState.connected || s.conn == ConnState.starting);
-    final tag = n.look.isNotEmpty
-        ? 'Chrome'
-        : (n.obfsPrefix == 'tls' ? 'TLS' : 'QUIC');
     final relay = n.via.isNotEmpty;
     final flag = nodeFlag(relay ? _relayExitName(n.name) : n.name);
     final latency = s.latency[n.server];
+    final probed = s.latency.containsKey(n.server);
     return Dismissible(
       key: ValueKey('node-$index-${n.server}-${n.name}'),
       direction: DismissDirection.endToStart,
@@ -308,114 +293,183 @@ class _NodeRow extends StatelessWidget {
       child: InkWell(
         onTap: () => s.setActive(index),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
-          child: Row(
+          padding: const EdgeInsets.fromLTRB(14, 10, 2, 10),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Icon(
-                  active ? Icons.check_circle : Icons.radio_button_unchecked,
-                  size: 20,
-                  color: active
-                      ? YamabikoColors.green
-                      : YamabikoColors.muted(context),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Name gets the full width and may wrap — never
-                    // truncated; latency sits at the right of the same
-                    // line as a badge so it is always fully visible.
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '$flag ${n.name}',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              height: 1.25,
-                            ),
-                            softWrap: true,
-                          ),
-                        ),
-                        if (s.latency.containsKey(n.server)) ...[
-                          const SizedBox(width: 8),
-                          _LatencyChip(ms: latency),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 5),
-                    // Second line: relay chain route, or the address
-                    // (may ellipsize; least important text here).
-                    Text(
-                      relay
-                          ? _relaySubtitle(n.name, n.server)
-                          : _displayServer(n.server),
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontFamily: relay ? null : 'monospace',
-                        color: YamabikoColors.muted(context),
+              // First line, top-aligned: select circle, flag, name
+              // (one line, ellipsised), pinned capsule, latency, menu.
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Icon(
+                    active
+                        ? Icons.check_circle
+                        : Icons.radio_button_unchecked,
+                    size: 20,
+                    color: active
+                        ? YamabikoColors.green
+                        : YamabikoColors.muted(context),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(flag, style: const TextStyle(fontSize: 17)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      n.name,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        height: 1.25,
                       ),
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        if (relay) const _LookTag('中继链'),
-                        _LookTag(tag),
-                        if (n.paths > 1) _LookTag('${n.paths}路'),
-                        if (n.hop.isNotEmpty) _LookTag('端口 ${n.hop}'),
-                        if (connectedHere) const _LookTag('已连接'),
-                        if (pinnedCount > 0)
-                          _LookTag('应用指定 ×$pinnedCount'),
-                      ],
-                    ),
+                  ),
+                  if (pinnedCount > 0) ...[
+                    const SizedBox(width: 6),
+                    _PinnedTag(pinnedCount),
                   ],
-                ),
-              ),
-              // Compact actions: 36px touch targets instead of the
-              // default 48, giving the name/address room to breathe.
-              IconButton(
-                tooltip: '复制节点链接',
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                icon: Icon(
-                  Icons.copy,
-                  size: 18,
-                  color: YamabikoColors.muted(context),
-                ),
-                onPressed: () =>
-                    Clipboard.setData(ClipboardData(text: n.toLink())),
-              ),
-              IconButton(
-                tooltip: '编辑参数',
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                icon: Icon(
-                  Icons.tune,
-                  size: 18,
-                  color: YamabikoColors.muted(context),
-                ),
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => NodeEditPage(index: index, existing: n),
+                  const SizedBox(width: 8),
+                  _LatencyText(ms: latency, probed: probed),
+                  PopupMenuButton<String>(
+                    icon: Icon(
+                      Icons.more_horiz,
+                      size: 20,
+                      color: YamabikoColors.muted(context),
                     ),
-                  );
-                },
+                    tooltip: '',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
+                    onSelected: (v) async {
+                      if (v == 'copy') {
+                        await Clipboard.setData(
+                          ClipboardData(text: n.toLink()),
+                        );
+                      } else if (v == 'edit') {
+                        if (!context.mounted) return;
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                NodeEditPage(index: index, existing: n),
+                          ),
+                        );
+                      } else if (v == 'delete') {
+                        if (index >= s.nodes.length ||
+                            s.nodes[index].name != n.name) {
+                          return;
+                        }
+                        final blocked = s.nodeRemovalBlockReason(index);
+                        if (blocked != null) {
+                          if (context.mounted) {
+                            _showRemovalBlocked(context, blocked);
+                          }
+                          return;
+                        }
+                        if (!context.mounted) return;
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('删除这个节点？'),
+                            content: Text(n.name),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.of(ctx).pop(false),
+                                child: const Text('取消'),
+                              ),
+                              TextButton(
+                                onPressed: () => Navigator.of(ctx).pop(true),
+                                child: Text(
+                                  '删除',
+                                  style: TextStyle(
+                                    color: YamabikoColors.red,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (ok != true) return;
+                        final reason = await s.removeNode(index);
+                        if (reason.isNotEmpty && context.mounted) {
+                          _showRemovalBlocked(context, reason);
+                        }
+                      }
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'copy', child: Text('复制链接')),
+                      PopupMenuItem(value: 'edit', child: Text('编辑')),
+                      PopupMenuItem(value: 'delete', child: Text('删除')),
+                    ],
+                  ),
+                ],
+              ),
+              // Subtitle, indented under the name: the address for a
+              // direct node; for a relay node two lines, relay node
+              // above exit node, no labels or arrows.
+              Padding(
+                padding: const EdgeInsets.only(left: 62, top: 3),
+                child: relay
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _SubtitleLine(_relayLine(s, n)),
+                          const SizedBox(height: 2),
+                          _SubtitleLine(_exitLine(s, n)),
+                        ],
+                      )
+                    : _SubtitleLine(_displayServer(n.server), mono: true),
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SubtitleLine extends StatelessWidget {
+  final String text;
+  final bool mono;
+  const _SubtitleLine(this.text, {this.mono = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 12,
+        fontFamily: mono ? 'monospace' : null,
+        color: YamabikoColors.muted(context),
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+}
+
+/// 「指定 ×N」 — how many apps are pinned to this node.
+class _PinnedTag extends StatelessWidget {
+  final int count;
+  const _PinnedTag(this.count);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: YamabikoColors.greenSoft,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        '指定 ×$count',
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: YamabikoColors.green,
         ),
       ),
     );
@@ -431,61 +485,26 @@ String _displayServer(String server) {
   return server.replaceAll('[', '').replaceAll(']', '');
 }
 
-/// The look tag (Chrome/TLS/QUIC), shrunk to sit on the address line
-/// without crowding the node name.
-class _LookTag extends StatelessWidget {
-  final String tag;
-  const _LookTag(this.tag);
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: YamabikoColors.greenSoft,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        tag,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: YamabikoColors.green,
-        ),
-      ),
-    );
-  }
-}
-
-/// The round trip to a node, from [AppState.latency]: green under 120 ms,
-/// orange under 300, red beyond. A pill badge so the number stays fully
-/// visible at the right of the name line.
-class _LatencyChip extends StatelessWidget {
+/// The round trip to a node, from [AppState.latency]: green under
+/// 120 ms, orange under 300, red beyond; — before the first probe,
+/// 超时 when probed and silent. Plain coloured text, top-aligned
+/// with the name line.
+class _LatencyText extends StatelessWidget {
   final int? ms;
-  const _LatencyChip({required this.ms});
+  final bool probed;
+  const _LatencyText({required this.ms, required this.probed});
 
   @override
   Widget build(BuildContext context) {
     final ms = this.ms;
-    final color = ms == null
+    final color = !probed || ms == null
         ? YamabikoColors.muted(context)
         : (ms < 120
               ? YamabikoColors.green
               : (ms < 300 ? YamabikoColors.orange : YamabikoColors.red));
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        ms == null ? '超时' : '$ms ms',
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          color: color,
-        ),
-      ),
+    return Text(
+      !probed ? '—' : (ms == null ? '超时' : '${ms}ms'),
+      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color),
     );
   }
 }
@@ -494,8 +513,15 @@ class _LatencyChip extends StatelessWidget {
 /// accent (deep blue by default).
 class _NodeTabs extends StatelessWidget {
   final int tab;
+  final int directCount;
+  final int relayCount;
   final ValueChanged<int> onChanged;
-  const _NodeTabs({required this.tab, required this.onChanged});
+  const _NodeTabs({
+    required this.tab,
+    required this.directCount,
+    required this.relayCount,
+    required this.onChanged,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -536,7 +562,9 @@ class _NodeTabs extends StatelessWidget {
           color: YamabikoColors.muted(context).withValues(alpha: 0.25),
         ),
       ),
-      child: Row(children: [seg(0, '直连'), seg(1, '中继')]),
+      child: Row(
+        children: [seg(0, '直连 ($directCount)'), seg(1, '中继 ($relayCount)')],
+      ),
     );
   }
 }
@@ -556,14 +584,36 @@ class _NodeTabs extends StatelessWidget {
 /// The exit half of a relay name (for its flag), or the whole name.
 String _relayExitName(String name) => _relayParts(name)?.$1 ?? name;
 
-/// 「🇭🇰 香港中继 → 🇬🇧 英国出口」 from the name; when the route does
-/// not read out of the name, the relay address stands in.
-String _relaySubtitle(String name, String server) {
-  final parts = _relayParts(name);
-  if (parts != null) {
-    final relay = nodeCountryLabel(parts.$2);
-    final exit = nodeCountryLabel(parts.$1);
-    if (relay != null && exit != null) return '$relay中继 → $exit出口';
+/// The host part of a host:port server (IPv6 brackets kept).
+String _hostOf(String server) {
+  final i = server.lastIndexOf(':');
+  return i <= 0 ? server : server.substring(0, i);
+}
+
+/// Upper subtitle line of a relay row: the relay node, matched to a
+/// saved direct node by host (the relay listens on another port of
+/// the same host); flag + that node's name, else flag + address.
+String _relayLine(AppState s, NodeConfig n) {
+  final host = _hostOf(n.server).toLowerCase();
+  for (final m in s.nodes) {
+    if (m.via.isEmpty && _hostOf(m.server).toLowerCase() == host) {
+      return '${nodeFlag(m.name)} ${m.name}';
+    }
   }
-  return '中继 ${_displayServer(server)}';
+  final parts = _relayParts(n.name);
+  final flag = parts == null ? '🌐' : nodeFlag(parts.$2);
+  return '$flag ${_displayServer(n.server)}';
+}
+
+/// Lower subtitle line of a relay row: the exit node, matched to a
+/// saved direct node by the exit half of the relay name; flag + that
+/// node's name, else flag + the exit half itself.
+String _exitLine(AppState s, NodeConfig n) {
+  final exit = _relayExitName(n.name);
+  for (final m in s.nodes) {
+    if (m.via.isEmpty && m.name == exit) {
+      return '${nodeFlag(m.name)} ${m.name}';
+    }
+  }
+  return '${nodeFlag(exit)} $exit';
 }
