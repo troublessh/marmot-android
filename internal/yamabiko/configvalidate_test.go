@@ -132,7 +132,6 @@ socks-listen = "127.0.0.1:1080"
 		{"unknown key", base + `fec-enabld = true` + "\n"},
 		{"unspecified tun", strings.Replace(base, `10.9.0.2/24`, `0.0.0.0/0`, 1)},
 		{"array for scalar", base + `transport = ["udp"]` + "\n"},
-		{"competitive cc without cc", base + "[cc]\ncompete = true\n"},
 		{"fec target not a number", base + "[fec]\ntarget = lots\n"},
 		{"fec target out of range", base + "[fec]\ntarget = 1.5\n"},
 		{"negative fec target", base + "[fec]\ntarget = -0.001\n"},
@@ -389,10 +388,11 @@ tun-addr = "10.9.0.2/24"
 `
 	for name, extra := range map[string]string{
 		"the look with its name":                                       "look = \"quic\"\nlook-name = \"www.example.org\"\n",
-		"the TLS look over tcp":                                        "look = \"tls\"\nlook-name = \"www.example.org\"\ntransport = \"tcp\"\n",
+		"the TLS look of a tcp config of before 312, read as quic":     "look = \"tls\"\nlook-name = \"www.example.org\"\ntransport = \"tcp\"\n",
 		"the TLS look under TCP headers":                               "look = \"tls\"\nlook-name = \"www.example.org\"\ntransport = \"faketcp\"\n",
 		"the look named for UDP where TCP headers are the fallback":    "look = \"quic\"\nlook-name = \"www.example.org\"\ntransport = \"faketcp-auto\"\n",
-		"the look named for UDP where TCP is the fallback":             "look = \"quic\"\nlook-name = \"www.example.org\"\ntransport = \"auto\"\n",
+		"the look named for UDP in an auto config of before 312":       "look = \"quic\"\nlook-name = \"www.example.org\"\ntransport = \"auto\"\n",
+		"the TLS look over udp, read as quic since 312": "look = \"tls\"\nlook-name = \"www.example.org\"\n",
 		"no look, written none":                                        "look = \"none\"\n",
 		"a name kept without the look, as a form keeps what was typed": "look = \"none\"\nlook-name = \"www.example.org\"\n",
 	} {
@@ -402,10 +402,7 @@ tun-addr = "10.9.0.2/24"
 	}
 	for name, tc := range map[string]struct{ extra, want string }{
 		"the look without a name":         {"look = \"quic\"\n", "look-name"},
-		"the QUIC look over tcp":          {"look = \"quic\"\nlook-name = \"www.example.org\"\ntransport = \"tcp\"\n", `which is "tls"`},
-		"the TLS look over udp":           {"look = \"tls\"\nlook-name = \"www.example.org\"\n", `which is "quic"`},
 		"the QUIC look under TCP headers": {"look = \"quic\"\nlook-name = \"www.example.org\"\ntransport = \"faketcp\"\n", `which is "tls"`},
-		"a look and a TLS of its own":     {"look = \"tls\"\nlook-name = \"www.example.org\"\ntransport = \"tcp\"\ntcp-sni = \"www.example.org\"\n", "tcp-sni"},
 		"the look and the obfuscation":    {"look = \"quic\"\nlook-name = \"www.example.org\"\n[obfs]\nenabled = true\n", "obfuscation"},
 		"a look that is not one":          {"look = \"http\"\nlook-name = \"www.example.org\"\n", "look"},
 	} {

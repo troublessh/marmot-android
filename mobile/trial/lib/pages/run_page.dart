@@ -1054,9 +1054,7 @@ class _StatsRow extends StatelessWidget {
     final latencySub = st != null
         ? '最低 ${st.minRttMs.toStringAsFixed(0)} ms'
         : (on ? '最低 -- ms' : '等待测速…');
-    final channel = st != null
-        ? (s.wireTransport == 'tcp' ? 'TCP/TLS' : st.transportChannel)
-        : '--';
+    final channel = st != null ? st.transportChannel : '--';
     final pmtu = st != null && st.maxWire > 0
         ? 'PMTU ${st.maxWire} B'
         : 'PMTU -- B';

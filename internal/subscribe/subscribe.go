@@ -5,7 +5,7 @@
 // tsubasa:// URI; a subscription is a (usually base64-wrapped) list of them,
 // fetched from a URL. The client imports a subscription into its exit list.
 //
-//	tsubasa://PASSWORD@host:port?obfs=tls&transport=tcp&sni=www.example.com#Main
+//	tsubasa://PASSWORD@host:port?obfs=tls#Main
 package subscribe
 
 import (
@@ -15,6 +15,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
@@ -32,11 +33,17 @@ type Node struct {
 	Name       string `json:"name"`
 	Server     string `json:"server"` // host:port
 	Password   string `json:"password"`
-	Transport  string `json:"transport"`   // "udp" (default), "tcp", "faketcp", or "faketcp-auto"
+	Transport  string `json:"transport"`   // "udp" (default), "faketcp", or "faketcp-auto"
 	Obfs       bool   `json:"obfs"`        // outer obfuscation on
 	ObfsPrefix string `json:"obfs_prefix"` // "tls" / "none"
-	SNI        string `json:"sni"`         // the server name asked for: TLS's (tcp transport), or the look's
-	Look       string `json:"look"`        // "", "quic" (udp transport) or "tls" (tcp): the browser's handshake a session opens as, in the obfuscation's place
+	SNI        string `json:"sni"`         // the server name the look asks for
+	Look       string `json:"look"`        // "", "quic" (over UDP) or "tls" (under TCP headers): the browser's handshake a session opens as, in the obfuscation's place
+	// Also is further ways to the server, by commas: an address of its own,
+	// an IPv6 one beside its IPv4 one say, or IP:PORT of what forwards to
+	// it. The session's paths are tried on them too. A bare address takes
+	// the server's own ports (the hop range included, where the client
+	// spreads one); an address with a port is that one way only.
+	Also string `json:"also,omitempty"`
 	// Via is the password of a chain of relays that carries the session: Server
 	// is then its first relay, and the session under Password is with the server
 	// at its end. Transport, obfuscation and look are the first hop's.
@@ -72,6 +79,7 @@ func ParseURI(s string) (Node, error) {
 		SNI:        q.Get("sni"),
 		Look:       strings.ToLower(q.Get("look")),
 		Via:        q.Get("via"),
+		Also:       q.Get("also"),
 	}
 	if u.User != nil {
 		n.Password = u.User.Username()
@@ -82,17 +90,33 @@ func ParseURI(s string) (Node, error) {
 	if n.Transport == "" {
 		n.Transport = "udp"
 	}
+	if n.Transport == "tcp" || n.Transport == "auto" {
+		// The TCP channel of releases before 312 is gone: the same server
+		// over UDP, and its TLS look as the QUIC one.
+		n.Transport = "udp"
+		if n.Look == "tls" {
+			n.Look = "quic"
+		}
+	}
+	if n.Look == "" {
+		n.SNI = "" // that channel's
+	}
 	switch n.Transport {
-	case "udp", "tcp", "faketcp", "faketcp-auto":
+	case "udp", "faketcp", "faketcp-auto":
 	default:
 		return Node{}, fmt.Errorf("subscribe: bad transport %q", n.Transport)
+	}
+	if n.Also != "" {
+		if !n.AlsoValid() {
+			return Node{}, fmt.Errorf("subscribe: also=%q: want IP addresses, hostnames, or either with :PORT, by commas", n.Also)
+		}
+		if n.Transport != "udp" && n.Transport != "faketcp-auto" || n.Via != "" {
+			return Node{}, fmt.Errorf("subscribe: also is further ways over UDP to a server itself: not for transport=%s, nor beside via", n.Transport)
+		}
 	}
 	// "quic" is the client's name for obfuscation whose prefix is a random
 	// piece of a QUIC-looking first datagram (the config's prefix none): the
 	// link carries it as obfs=quic so that "on, prefix none" has a spelling.
-	if n.Via != "" && n.Transport == "tcp" {
-		return Node{}, fmt.Errorf("subscribe: via is a chain of relays, which carries datagrams: not over transport=tcp")
-	}
 	switch n.ObfsPrefix {
 	case "", "none":
 		n.Obfs = false
@@ -108,12 +132,10 @@ func ParseURI(s string) (Node, error) {
 	case "":
 	case "quic", "tls":
 		// The look is a browser's handshake to a site's name, QUIC over UDP and
-		// TLS over TCP, and stands where the obfuscation would: a link that says
-		// more than one of these is mistaken, and a client that guessed which was
-		// meant would dial the wrong thing.
-		// quic where the session opens over UDP, tls where it opens over TCP or
-		// under TCP headers.
-		transports := map[string][]string{"quic": {"udp", "faketcp-auto"}, "tls": {"tcp", "faketcp"}}[n.Look]
+		// TLS under TCP headers, and stands where the obfuscation would: a link
+		// that says more than one of these is mistaken, and a client that
+		// guessed which was meant would dial the wrong thing.
+		transports := map[string][]string{"quic": {"udp", "faketcp-auto"}, "tls": {"faketcp"}}[n.Look]
 		switch {
 		case n.SNI == "":
 			return Node{}, fmt.Errorf("subscribe: look=%s needs sni, the server name to ask for", n.Look)
@@ -129,6 +151,101 @@ func ParseURI(s string) (Node, error) {
 		n.Name = u.Host // include the port so unnamed nodes on one host stay distinct
 	}
 	return n, nil
+}
+
+// AlsoHost is a named further way: resolved before the tunnel is built,
+// with the last-known addresses kept for a reconnect whose DNS would
+// otherwise walk into a half-open tunnel.
+type AlsoHost struct {
+	Host string
+	Port uint16 // 0: the server's own ports, as a bare address
+}
+
+// AlsoValid reports whether every also= entry is an IP, an IP:PORT, a
+// hostname, or a hostname:PORT.
+func (n Node) AlsoValid() bool {
+	if strings.TrimSpace(n.Also) == "" {
+		return true
+	}
+	for _, e := range strings.Split(n.Also, ",") {
+		if _, ok := parseAlsoEntry(e); !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func parseAlsoEntry(e string) (AlsoHost, bool) {
+	e = strings.TrimSpace(e)
+	if e == "" {
+		return AlsoHost{}, false
+	}
+	if a, err := netip.ParseAddr(e); err == nil {
+		return AlsoHost{Host: a.Unmap().String()}, true
+	}
+	if p, err := netip.ParseAddrPort(e); err == nil {
+		if p.Port() == 0 {
+			return AlsoHost{}, false
+		}
+		return AlsoHost{Host: p.Addr().Unmap().String(), Port: p.Port()}, true
+	}
+	host, port := e, uint16(0)
+	if h, ps, err := net.SplitHostPort(e); err == nil {
+		pn, err := strconv.Atoi(ps)
+		if err != nil || pn <= 0 || pn > 0xFFFF {
+			return AlsoHost{}, false
+		}
+		host, port = h, uint16(pn)
+	} else if strings.Contains(e, ":") {
+		return AlsoHost{}, false
+	}
+	if !validHostname(host) {
+		return AlsoHost{}, false
+	}
+	return AlsoHost{Host: strings.ToLower(host), Port: port}, true
+}
+
+func validHostname(h string) bool {
+	if len(h) == 0 || len(h) > 253 || strings.HasPrefix(h, ".") || strings.HasSuffix(h, ".") {
+		return false
+	}
+	for _, label := range strings.Split(h, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, c := range label {
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// AlsoHosts is the named further ways, in order. IP entries are Ways().
+func (n Node) AlsoHosts() []AlsoHost {
+	var out []AlsoHost
+	for _, e := range strings.Split(n.Also, ",") {
+		if h, ok := parseAlsoEntry(e); ok {
+			if _, err := netip.ParseAddr(h.Host); err != nil {
+				out = append(out, h)
+			}
+		}
+	}
+	return out
+}
+
+// Ways is Also, taken apart; port 0 is the server's own ports.
+func (n Node) Ways() []netip.AddrPort {
+	var out []netip.AddrPort
+	for _, s := range strings.Split(n.Also, ",") {
+		if a, err := netip.ParseAddr(s); err == nil {
+			out = append(out, netip.AddrPortFrom(a.Unmap(), 0))
+		} else if p, err := netip.ParseAddrPort(s); err == nil && p.Port() != 0 {
+			out = append(out, netip.AddrPortFrom(p.Addr().Unmap(), p.Port()))
+		}
+	}
+	return out
 }
 
 // URI renders the node as a tsubasa:// share-link (inverse of ParseURI).
@@ -159,6 +276,9 @@ func (n Node) URI() string {
 	}
 	if n.Via != "" {
 		q.Set("via", n.Via)
+	}
+	if n.Also != "" {
+		q.Set("also", n.Also)
 	}
 	u.RawQuery = q.Encode()
 	return u.String()

@@ -170,8 +170,7 @@ const Map<String, String> ja = {
   'Try again': '再試行',
   'Starting it asks for administrator rights when its configuration creates a network adapter.':
       '設定でネットワークアダプターを作成する場合は、起動時に管理者権限を求めます。',
-  'Start yamabiko with control = "127.0.0.1:9301" in its configuration. Put yamabiko and yamabiko.toml beside this panel and it can be started from here.':
-      '設定に control = "127.0.0.1:9301" を指定して yamabiko を起動してください。yamabiko と yamabiko.toml をこのパネルと同じフォルダーに置くと、ここから起動できます。',
+  'Start yamabiko with control = "127.0.0.1:9301" in its configuration. Put yamabiko and yamabiko.toml beside this panel and it can be started from here.': '設定に control = "127.0.0.1:9301" を指定して yamabiko を起動してください。yamabiko と yamabiko.toml をこのパネルと同じフォルダーに置くと、ここから起動できます。',
   'Service status': '運行状況',
   'not checked yet': '未確認',
   'as of {time}': '{time} 現在',
@@ -197,8 +196,7 @@ const Map<String, String> ja = {
   'Move to {name}': '{name} へ乗り換え',
   'yamabiko restarts to move between nodes. The tunnel is down for a few seconds while it does.':
       'ノード間の移動には yamabiko の再起動が必要です。その間、数秒間トンネルが切断されます。',
-  'yamabiko moves between nodes when it starts. This records {name} as the node to start on; restart yamabiko to move.':
-      'yamabiko がノードを移動するのは起動時です。{name} を起動時のノードとして記録します。移動するには yamabiko を再起動してください。',
+  'yamabiko moves between nodes when it starts. This records {name} as the node to start on; restart yamabiko to move.': 'yamabiko がノードを移動するのは起動時です。{name} を起動時のノードとして記録します。移動するには yamabiko を再起動してください。',
   'Cancel': 'キャンセル',
   'Restart on {name}': '{name} で再起動',
   'Record': '記録',
@@ -233,8 +231,7 @@ const Map<String, String> ja = {
   'none': 'なし',
   'Largest datagram': '最大データグラム',
   'Upload at most': 'アップロードの上限',
-  'Your line\'s upload speed in bits a second, as 30M (k, M, G): what yamabiko sends as streams never goes faster. Empty: found as it goes.':
-      '回線の上り速度（ビット毎秒、30M のように k・M・G で）。yamabiko がストリームで送る速さはこれを超えません。空欄なら自動で見つけます。',
+  'Your line\'s upload speed in bits a second, as 30M (k, M, G): what yamabiko sends as streams never goes faster. Empty: found as it goes.': '回線の上り速度（ビット毎秒、30M のように k・M・G で）。yamabiko がストリームで送る速さはこれを超えません。空欄なら自動で見つけます。',
   'Route': '経路',
   'here': 'この端末',
   'hop {n}': 'ホップ {n}',
@@ -245,8 +242,7 @@ const Map<String, String> ja = {
   'Add application': 'アプリを追加',
   'executable, e.g. cs2.exe': '実行ファイル名 (例: cs2.exe)',
   'Add': '追加',
-  'Drag apps between columns. Direct = bypass tunnel · Smart = overseas DNS + tunnel · Proxy = fully tunnelled.':
-      'アプリを列の間でドラッグします。直結 = トンネルを経由しない · スマート = 海外 DNS + トンネル · プロキシ = すべてトンネル経由。',
+  'Drag apps between columns. Direct = bypass tunnel · Smart = overseas DNS + tunnel · Proxy = fully tunnelled.': 'アプリを列の間でドラッグします。直結 = トンネルを経由しない · スマート = 海外 DNS + トンネル · プロキシ = すべてトンネル経由。',
   'Per-app routing ON': 'アプリ別ルーティング: オン',
   'Per-app routing OFF': 'アプリ別ルーティング: オフ',
   'Smart DNS': 'スマート DNS',
@@ -275,8 +271,7 @@ const Map<String, String> ja = {
       '{name}: 該当する規則がなく、まだプローブもされていません。最初に問い合わせがあったときに振り分けられます。',
   'Saved. The rules are in effect.': '保存しました。規則は適用されています。',
   'Names are not sorted': 'ドメイン名は振り分けられていません',
-  'Every name goes the way its address goes. The names desk is off, or yamabiko runs as a local proxy, where there is none.':
-      'どのドメイン名も、そのアドレスと同じ経路を通ります。ドメイン名の振り分けがオフになっているか、振り分けのないローカルプロキシとして yamabiko が動作しています。',
+  'Every name goes the way its address goes. The names desk is off, or yamabiko runs as a local proxy, where there is none.': 'どのドメイン名も、そのアドレスと同じ経路を通ります。ドメイン名の振り分けがオフになっているか、振り分けのないローカルプロキシとして yamabiko が動作しています。',
   'Turn it on (takes a restart)': 'オンにする (再起動が必要)',
   'no contact': '応答なし',
   'sorted at the DNS question': 'DNS の問い合わせで振り分け',
@@ -294,8 +289,7 @@ const Map<String, String> ja = {
   'Ask': '調べる',
   'Rules': '規則',
   'Sort names no rule names': '規則にない名前も振り分ける',
-  'The most specific rule wins, in whatever order they stand: a name, then the longest suffix, then a keyword. A list is a file of names beside yamabiko.toml.':
-      '並び順に関係なく、最も具体的な規則が優先されます。名前の完全一致、最長のサフィックス、キーワードの順です。リストは yamabiko.toml と同じフォルダーにあるドメイン名のファイルです。',
+  'The most specific rule wins, in whatever order they stand: a name, then the longest suffix, then a keyword. A list is a file of names beside yamabiko.toml.': '並び順に関係なく、最も具体的な規則が優先されます。名前の完全一致、最長のサフィックス、キーワードの順です。リストは yamabiko.toml と同じフォルダーにあるドメイン名のファイルです。',
   'Keep what probes found across restarts, encrypted for this user alone. Turned off, what was kept is deleted.':
       'プローブの結果を再起動後も保持します (このユーザーだけが読めるよう暗号化)。オフにすると、保持していた結果は削除されます。',
   'Add a rule': '規則を追加',
@@ -329,12 +323,9 @@ const Map<String, String> ja = {
   'Devices': 'デバイス',
   'no SOCKS5 entry': 'SOCKS5 入口なし',
   'SOCKS5 entry at {address}': 'SOCKS5 入口: {address}',
-  'Phones, televisions and other machines on this network can use the tunnel through this one, by its SOCKS5 entry. With no keys, any device on the network may. Once there is a key, every device but this machine has to give one.':
-      '同じネットワークにあるスマートフォンやテレビなどの機器は、このマシンの SOCKS5 入口を通してトンネルを利用できます。キーがない間は、ネットワーク上のどの機器でも利用できます。キーを 1 つでも作成すると、このマシン以外のすべての機器にキーが必要になります。',
-  'This yamabiko runs as a network adapter and has no SOCKS5 entry, so there is nothing for a device to connect to. A machine that shares its tunnel runs with socks-listen (for example 0.0.0.0:1080) in place of tun-addr.':
-      'この yamabiko はネットワーク アダプターとして動作しており、SOCKS5 入口がないため、ほかの機器の接続先がありません。トンネルを共有するマシンでは、tun-addr の代わりに socks-listen (例: 0.0.0.0:1080) を設定して実行します。',
-  'The entry listens at {address}, which only this machine reaches. For other devices, set socks-listen to an address the network reaches, for example 0.0.0.0:1080, and restart.':
-      '入口は {address} で待ち受けており、このマシンからしか到達できません。ほかの機器から使うには、socks-listen をネットワークから到達できるアドレス (例: 0.0.0.0:1080) に設定して再起動してください。',
+  'Phones, televisions and other machines on this network can use the tunnel through this one, by its SOCKS5 entry. With no keys, any device on the network may. Once there is a key, every device but this machine has to give one.': '同じネットワークにあるスマートフォンやテレビなどの機器は、このマシンの SOCKS5 入口を通してトンネルを利用できます。キーがない間は、ネットワーク上のどの機器でも利用できます。キーを 1 つでも作成すると、このマシン以外のすべての機器にキーが必要になります。',
+  'This yamabiko runs as a network adapter and has no SOCKS5 entry, so there is nothing for a device to connect to. A machine that shares its tunnel runs with socks-listen (for example 0.0.0.0:1080) in place of tun-addr.': 'この yamabiko はネットワーク アダプターとして動作しており、SOCKS5 入口がないため、ほかの機器の接続先がありません。トンネルを共有するマシンでは、tun-addr の代わりに socks-listen (例: 0.0.0.0:1080) を設定して実行します。',
+  'The entry listens at {address}, which only this machine reaches. For other devices, set socks-listen to an address the network reaches, for example 0.0.0.0:1080, and restart.': '入口は {address} で待ち受けており、このマシンからしか到達できません。ほかの機器から使うには、socks-listen をネットワークから到達できるアドレス (例: 0.0.0.0:1080) に設定して再起動してください。',
   'A key for a device': '機器用のキー',
   'phone, tv, laptop …': 'phone、tv、laptop …',
   'Make a key': 'キーを作成',
@@ -408,7 +399,7 @@ const Map<String, String> ja = {
       'アドレスは host:port の形で指定します (例: example.org:443)。',
   'The look needs the name of the site to ask for.': '外形には、要求するサイト名が必要です。',
   'The QUIC look goes over UDP.': 'QUIC の外形は UDP で使います。',
-  'The TLS look goes over TCP or fake-TCP.': 'TLS の外形は TCP または fake-TCP で使います。',
+  'The TLS look goes under TCP headers.': 'TLS の外形は TCP ヘッダーの下で使います。',
   '{what} takes a whole number.': '「{what}」には整数を入力してください。',
   'An exit needs a name and an address.': '出口には名前とアドレスが必要です。',
   'A lane needs a name and a server.': '支線には名前とサーバーが必要です。',
@@ -453,8 +444,7 @@ const Map<String, String> ja = {
   'The networks registered to it are kept off the tunnel, and names are sorted as for a client there.':
       'その国に登録されたネットワークはトンネルを通さず、名前はその国のクライアントとして振り分けます。',
   'IPv6': 'IPv6',
-  'Refused, applications fall back to IPv4 and nothing goes round the tunnel; left alone, IPv6 goes out as it would without yamabiko. Through the tunnel, the adapter needs an IPv6 address after its IPv4 one, in the network the server gives its clients, and what goes direct goes by IPv4.':
-      '拒否すると、アプリは IPv4 に切り替わり、トンネルを迂回する通信はなくなります。任せると、IPv6 は yamabiko がないときと同じように出ていきます。トンネル経由にする場合は、アダプターの IPv4 アドレスの後ろに IPv6 アドレス（サーバーがクライアントに割り当てるネットワークのもの）を書きます。直結するものは IPv4 で通ります。',
+  'Refused, applications fall back to IPv4 and nothing goes round the tunnel; left alone, IPv6 goes out as it would without yamabiko. Through the tunnel, the adapter needs an IPv6 address after its IPv4 one, in the network the server gives its clients, and what goes direct goes by IPv4.': '拒否すると、アプリは IPv4 に切り替わり、トンネルを迂回する通信はなくなります。任せると、IPv6 は yamabiko がないときと同じように出ていきます。トンネル経由にする場合は、アダプターの IPv4 アドレスの後ろに IPv6 アドレス（サーバーがクライアントに割り当てるネットワークのもの）を書きます。直結するものは IPv4 で通ります。',
   'Refused while the tunnel is up': 'トンネル稼働中は拒否',
   'Left to the network': 'ネットワークに任せる',
   'Through the tunnel': 'トンネル経由',
@@ -464,8 +454,7 @@ const Map<String, String> ja = {
   'Rules about addresses': 'アドレスの規則',
   'A range, and where it goes. Rules about names are on the Names page.':
       '範囲と、その行き先。ドメイン名の規則は「ドメイン」ページにあります。',
-  'A lane is a name for a choice of server. A rule that ends in the name sends what it rules by that server; the rest goes by the one in use. Lanes need servers and the adapter.':
-      '支線は、サーバーの選択に付ける名前です。末尾がその名前の規則は、対象をそのサーバー経由で送り、ほかは使用中のサーバーを通ります。支線にはサーバーとアダプターが必要です。',
+  'A lane is a name for a choice of server. A rule that ends in the name sends what it rules by that server; the rest goes by the one in use. Lanes need servers and the adapter.': '支線は、サーバーの選択に付ける名前です。末尾がその名前の規則は、対象をそのサーバー経由で送り、ほかは使用中のサーバーを通ります。支線にはサーバーとアダプターが必要です。',
   'a server': 'サーバーを選択',
   'Add a lane': '支線を追加',
   'Resolvers for the adapter': 'アダプターのリゾルバー',
@@ -476,8 +465,7 @@ const Map<String, String> ja = {
   'These': '指定する',
   'The system\'s, left as they are': 'システムの設定のまま',
   'Sorting names': 'ドメイン名の振り分け',
-  'With the adapter, yamabiko reads the DNS questions and sends each name the way its rule says. The rules are on the Names page.':
-      'アダプター使用時、yamabiko は DNS の問い合わせを読み、ドメイン名ごとに規則どおりに振り分けます。規則は「ドメイン」ページにあります。',
+  'With the adapter, yamabiko reads the DNS questions and sends each name the way its rule says. The rules are on the Names page.': 'アダプター使用時、yamabiko は DNS の問い合わせを読み、ドメイン名ごとに規則どおりに振り分けます。規則は「ドメイン」ページにあります。',
   'Sort names': 'ドメイン名で振り分ける',
   'Off, names are not looked at: addresses alone decide what goes where.':
       'オフにするとドメイン名は見ず、アドレスだけで行き先を決めます。',
@@ -491,15 +479,13 @@ const Map<String, String> ja = {
   'Asked outside the tunnel. An address, or an https:// address to ask over HTTPS.':
       'トンネルの外で問い合わせます。アドレス、または HTTPS で問い合わせる https:// のアドレスを書きます。',
   'Resolvers for probes': 'プローブ用のリゾルバー',
-  'Asked through the tunnel. They must honour the client-subnet option. An https:// address is asked over HTTPS, and is written with an address for its host.':
-      'トンネル経由で問い合わせます。クライアントサブネット (ECS) オプションに対応している必要があります。https:// のアドレスは HTTPS で問い合わせ、ホストはアドレスで書きます。',
+  'Asked through the tunnel. They must honour the client-subnet option. An https:// address is asked over HTTPS, and is written with an address for its host.': 'トンネル経由で問い合わせます。クライアントサブネット (ECS) オプションに対応している必要があります。https:// のアドレスは HTTPS で問い合わせ、ホストはアドレスで書きます。',
   'The network a probe asks for': 'プローブで名乗るネットワーク',
   'A domestic network, /16 to /24: the probe asks what a client there would be told.':
       '国内のネットワーク (/16〜/24)。プローブは、そこのクライアントならどう答えられるかを尋ねます。',
   'Lists': 'リスト',
   'Lists at an address are fetched again after': 'アドレスで指定したリストを取り直す間隔',
-  'A rule may name a list by its https address. A copy is kept, and fetched again once it is this old. 0 fetches a list once and keeps it.':
-      'ルールではリストを https のアドレスで指定できます。控えを保存し、この時間が過ぎると取り直します。0 なら一度だけ取得してそのまま使います。',
+  'A rule may name a list by its https address. A copy is kept, and fetched again once it is this old. 0 fetches a list once and keeps it.': 'ルールではリストを https のアドレスで指定できます。控えを保存し、この時間が過ぎると取り直します。0 なら一度だけ取得してそのまま使います。',
   'Answers kept past their time': '期限切れの応答を使い続ける時間',
   'An answer through the tunnel is given again this long after it ran out, while a new one is fetched. 0 keeps none.':
       'トンネル経由の応答は、期限が切れてもこの時間だけ再利用し、その間に新しい応答を取得します。0 なら保持しません。',
@@ -512,8 +498,7 @@ const Map<String, String> ja = {
   'Adapter': 'アダプター',
   'The proxy': 'プロキシの設定',
   'Listens at': '待ち受けアドレス',
-  '127.0.0.1 serves this machine alone. 0.0.0.0 serves the devices on its private networks too: the Devices page gives each a key.':
-      '127.0.0.1 はこのマシン専用です。0.0.0.0 にすると、同じプライベートネットワークの機器も使えます。「デバイス」ページで機器ごとにキーを発行します。',
+  '127.0.0.1 serves this machine alone. 0.0.0.0 serves the devices on its private networks too: the Devices page gives each a key.': '127.0.0.1 はこのマシン専用です。0.0.0.0 にすると、同じプライベートネットワークの機器も使えます。「デバイス」ページで機器ごとにキーを発行します。',
   'Networks served beside the private ones': 'プライベートネットワーク以外に提供するネットワーク',
   'Beyond the private networks a key is always asked.':
       'プライベートネットワークの外では、必ずキーを求めます。',
@@ -521,8 +506,7 @@ const Map<String, String> ja = {
   'For what cannot give one: a television, a console.':
       'キーを入力できない機器 (テレビやゲーム機) 用です。',
   'The adapter': 'アダプターの設定',
-  'This machine\'s address inside the tunnel, with its network. Each client of an exit has its own. With IPv6 through the tunnel, its IPv6 address follows after a comma: 10.9.0.2/24,fd09::2/64.':
-      'トンネル内でのこのマシンのアドレスとネットワーク。同じ出口のクライアントはそれぞれ別のものを使います。IPv6 をトンネル経由にする場合は、カンマの後ろに IPv6 アドレスを書きます：10.9.0.2/24,fd09::2/64。',
+  'This machine\'s address inside the tunnel, with its network. Each client of an exit has its own. With IPv6 through the tunnel, its IPv6 address follows after a comma: 10.9.0.2/24,fd09::2/64.': 'トンネル内でのこのマシンのアドレスとネットワーク。同じ出口のクライアントはそれぞれ別のものを使います。IPv6 をトンネル経由にする場合は、カンマの後ろに IPv6 アドレスを書きます：10.9.0.2/24,fd09::2/64。',
   'Name': '名前',
   'What the system calls the adapter.': 'システム上でのアダプター名。',
   'Largest packet': '最大パケット',
@@ -550,14 +534,8 @@ const Map<String, String> ja = {
   'For the exits that share one password. A server has its own, set where the server is.':
       'パスワードを共有する出口向けです。サーバーはそれぞれ独自の設定を持ち、サーバーの項目で設定します。',
   'UDP unless the path does not pass it.': '経路が UDP を通さない場合を除き、UDP を使います。',
-  'UDP, then TCP if it fails': 'UDP、失敗したら TCP',
   'Fake-TCP': 'fake-TCP',
   'UDP, then fake-TCP if it stops': 'UDP、止まったら fake-TCP',
-  'TLS server name': 'TLS サーバー名',
-  'Named, the TCP stream is wrapped in TLS that asks for it. Empty, plain TCP.':
-      '指定すると、TCP ストリームをその名前を要求する TLS で包みます。空欄なら素の TCP です。',
-  'Accept any certificate': 'どの証明書も受け入れる',
-  'For a server with a certificate it signed itself.': '自己署名証明書のサーバー用です。',
   'Every datagram keyed by the password, with no fixed bytes. Set on both ends; a public server needs it or a look.':
       'すべてのデータグラムをパスワードで変形し、固定のバイト列を残しません。両端で設定します。公開サーバーにはこれか外形が必要です。',
   'Each datagram begins': '各データグラムの先頭',
@@ -566,14 +544,11 @@ const Map<String, String> ja = {
   'With nothing fixed': '固定の内容なし',
   'As a TLS record': 'TLS レコード風',
   'Look': '外形',
-  'A session opens as a browser\'s handshake to a site, in the obfuscation\'s place: QUIC over UDP, TLS over TCP.':
-      'セッションの開始を、ブラウザーがサイトに接続するハンドシェイクの形にします。難読化の代わりに使い、UDP では QUIC、TCP では TLS です。',
   'None': 'なし',
   'The site the look asks for': '外形が要求するサイト',
   'The name the server was given for its look.': 'サーバー側で外形に設定したサイト名。',
   'Paths and sessions': '経路とセッション',
-  'Sockets to the server, each with its own source port. Routers send different ports over different links, which lose differently: the ones that lose least are used. UDP only.':
-      'サーバーへのソケット数で、それぞれ別の送信元ポートを使います。ルーターはポートごとに別のリンクへ送り、損失も異なるため、損失の少ないものを使います。UDP のみ。',
+  'Sockets to the server, each with its own source port. Routers send different ports over different links, which lose differently: the ones that lose least are used. UDP only.': 'サーバーへのソケット数で、それぞれ別の送信元ポートを使います。ルーターはポートごとに別のリンクへ送り、損失も異なるため、損失の少ないものを使います。UDP のみ。',
   'A new session about every': '新しいセッションに切り替える間隔 (おおよそ)',
   'From fresh source ports, with a handshake of its own; connections go on across it. Empty: never.':
       '新しい送信元ポートと独自のハンドシェイクで作り直します。接続はそのまま続きます。空欄: 切り替えない。',
@@ -625,8 +600,7 @@ const Map<String, String> ja = {
       '経路上のほかのフローが破棄されるまで送り続ける場合に使います。',
   'This panel and other tools': 'このパネルとほかのツール',
   'Control address': '制御アドレス',
-  'Where yamabiko answers this panel and other tools. The panel asks at {address}: at another it no longer finds yamabiko.':
-      'yamabiko がこのパネルやほかのツールに応答するアドレスです。パネルは {address} に問い合わせるため、別のアドレスにすると yamabiko を見つけられなくなります。',
+  'Where yamabiko answers this panel and other tools. The panel asks at {address}: at another it no longer finds yamabiko.': 'yamabiko がこのパネルやほかのツールに応答するアドレスです。パネルは {address} に問い合わせるため、別のアドレスにすると yamabiko を見つけられなくなります。',
   'Metrics address': 'メトリクスのアドレス',
   'Figures for Prometheus at /metrics. Empty: none.':
       'Prometheus 用の数値を /metrics で提供します。空欄: 提供しない。',
@@ -652,8 +626,14 @@ const Map<String, String> ja = {
   // The settings page, section by section.
   'As a proxy yamabiko does not go by servers yet: it goes by the exits below. Servers are for the adapter.':
       'プロキシとして使う場合、yamabiko はまだサーバーを使えません。下の出口を使います。サーバーはアダプター用です。',
-  'As a proxy yamabiko does not go by servers yet: it needs an exit that shares the password, and the servers have to be taken out before this is saved.':
-      'プロキシとして使う場合、yamabiko はまだサーバーを使えません。パスワードを共有する出口が必要で、保存する前にサーバーを取り除く必要があります。',
+  'As a proxy yamabiko does not go by servers yet: it needs an exit that shares the password, and the servers have to be taken out before this is saved.': 'プロキシとして使う場合、yamabiko はまだサーバーを使えません。パスワードを共有する出口が必要で、保存する前にサーバーを取り除く必要があります。',
+  'Further ways (also) go over UDP to the server itself, not beside a relay chain.':
+      '追加の経路（also）は UDP でサーバー自体へ向かいます。中継チェーンとは併用できません。',
+  'A session opens as a browser\'s handshake to a site, in the obfuscation\'s place: QUIC over UDP, TLS under TCP headers.':
+      'セッションは難読化の代わりに、サイトへのブラウザのハンドシェイクとして開きます：UDP 上の QUIC、TCP ヘッダーの下の TLS。',
+  'Further ways (also)': '追加の経路（also）',
+  'Other addresses of the same server, by commas: a bare address takes its ports, an address with a port is that way only.':
+      '同じサーバーの他のアドレスをカンマ区切りで：アドレスだけならサーバーのポートを使い、ポート付きはその経路だけです。',
 };
 
 /// The Chinese table (Simplified), key for key what the Japanese one has.
@@ -699,8 +679,7 @@ const Map<String, String> zh = {
   'Try again': '重试',
   'Starting it asks for administrator rights when its configuration creates a network adapter.':
       '如果配置需要创建网络适配器，启动时会请求管理员权限。',
-  'Start yamabiko with control = "127.0.0.1:9301" in its configuration. Put yamabiko and yamabiko.toml beside this panel and it can be started from here.':
-      '请在配置中写上 control = "127.0.0.1:9301" 再启动 yamabiko。把 yamabiko 和 yamabiko.toml 放在本面板的同一文件夹里，就能从这里启动。',
+  'Start yamabiko with control = "127.0.0.1:9301" in its configuration. Put yamabiko and yamabiko.toml beside this panel and it can be started from here.': '请在配置中写上 control = "127.0.0.1:9301" 再启动 yamabiko。把 yamabiko 和 yamabiko.toml 放在本面板的同一文件夹里，就能从这里启动。',
   'Service status': '运行状况',
   'not checked yet': '尚未检查',
   'as of {time}': '截至 {time}',
@@ -853,12 +832,9 @@ const Map<String, String> zh = {
   'Devices': '设备',
   'no SOCKS5 entry': '没有 SOCKS5 入口',
   'SOCKS5 entry at {address}': 'SOCKS5 入口：{address}',
-  'Phones, televisions and other machines on this network can use the tunnel through this one, by its SOCKS5 entry. With no keys, any device on the network may. Once there is a key, every device but this machine has to give one.':
-      '同一网络里的手机、电视等设备，可以通过本机的 SOCKS5 入口使用隧道。没有密钥时，网络里的任何设备都能用。只要建了一个密钥，除本机以外的所有设备都必须提供密钥。',
-  'This yamabiko runs as a network adapter and has no SOCKS5 entry, so there is nothing for a device to connect to. A machine that shares its tunnel runs with socks-listen (for example 0.0.0.0:1080) in place of tun-addr.':
-      '当前 yamabiko 以网络适配器方式运行，没有 SOCKS5 入口，其他设备无处可连。要共享隧道的机器，请用 socks-listen（例如 0.0.0.0:1080）代替 tun-addr 来运行。',
-  'The entry listens at {address}, which only this machine reaches. For other devices, set socks-listen to an address the network reaches, for example 0.0.0.0:1080, and restart.':
-      '入口监听在 {address}，只有本机能访问。要让其他设备使用，请把 socks-listen 设为网络可达的地址（例如 0.0.0.0:1080）并重新启动。',
+  'Phones, televisions and other machines on this network can use the tunnel through this one, by its SOCKS5 entry. With no keys, any device on the network may. Once there is a key, every device but this machine has to give one.': '同一网络里的手机、电视等设备，可以通过本机的 SOCKS5 入口使用隧道。没有密钥时，网络里的任何设备都能用。只要建了一个密钥，除本机以外的所有设备都必须提供密钥。',
+  'This yamabiko runs as a network adapter and has no SOCKS5 entry, so there is nothing for a device to connect to. A machine that shares its tunnel runs with socks-listen (for example 0.0.0.0:1080) in place of tun-addr.': '当前 yamabiko 以网络适配器方式运行，没有 SOCKS5 入口，其他设备无处可连。要共享隧道的机器，请用 socks-listen（例如 0.0.0.0:1080）代替 tun-addr 来运行。',
+  'The entry listens at {address}, which only this machine reaches. For other devices, set socks-listen to an address the network reaches, for example 0.0.0.0:1080, and restart.': '入口监听在 {address}，只有本机能访问。要让其他设备使用，请把 socks-listen 设为网络可达的地址（例如 0.0.0.0:1080）并重新启动。',
   'A key for a device': '设备密钥',
   'phone, tv, laptop …': 'phone、tv、laptop …',
   'Make a key': '生成密钥',
@@ -931,7 +907,7 @@ const Map<String, String> zh = {
       '地址写成 主机:端口，例如 example.org:443。',
   'The look needs the name of the site to ask for.': '外形需要填写要请求的站点名称。',
   'The QUIC look goes over UDP.': 'QUIC 外形只能走 UDP。',
-  'The TLS look goes over TCP or fake-TCP.': 'TLS 外形只能走 TCP 或 fake-TCP。',
+  'The TLS look goes under TCP headers.': 'TLS 外形只能走 TCP 头下。',
   '{what} takes a whole number.': '“{what}”要填整数。',
   'An exit needs a name and an address.': '出口需要名称和地址。',
   'A lane needs a name and a server.': '分线需要名称和服务器。',
@@ -974,8 +950,7 @@ const Map<String, String> zh = {
   'The networks registered to it are kept off the tunnel, and names are sorted as for a client there.':
       '登记在该国的网段不走隧道，域名按该国客户端的视角分流。',
   'IPv6': 'IPv6',
-  'Refused, applications fall back to IPv4 and nothing goes round the tunnel; left alone, IPv6 goes out as it would without yamabiko. Through the tunnel, the adapter needs an IPv6 address after its IPv4 one, in the network the server gives its clients, and what goes direct goes by IPv4.':
-      '拒绝时，应用会退回 IPv4，不会有流量绕过隧道；放行时，IPv6 照没有 yamabiko 时那样直接出去。走隧道时，网卡地址里要在 IPv4 地址后面写上 IPv6 地址（在服务端分给客户端的网段里），直连的流量只走 IPv4。',
+  'Refused, applications fall back to IPv4 and nothing goes round the tunnel; left alone, IPv6 goes out as it would without yamabiko. Through the tunnel, the adapter needs an IPv6 address after its IPv4 one, in the network the server gives its clients, and what goes direct goes by IPv4.': '拒绝时，应用会退回 IPv4，不会有流量绕过隧道；放行时，IPv6 照没有 yamabiko 时那样直接出去。走隧道时，网卡地址里要在 IPv4 地址后面写上 IPv6 地址（在服务端分给客户端的网段里），直连的流量只走 IPv4。',
   'Refused while the tunnel is up': '隧道开启时拒绝',
   'Left to the network': '交给本地网络',
   'Through the tunnel': '走隧道',
@@ -1040,8 +1015,7 @@ const Map<String, String> zh = {
   'Devices that need no key': '不需要密钥的设备',
   'For what cannot give one: a television, a console.': '给没法提供密钥的设备：电视、游戏机。',
   'The adapter': '网卡设置',
-  'This machine\'s address inside the tunnel, with its network. Each client of an exit has its own. With IPv6 through the tunnel, its IPv6 address follows after a comma: 10.9.0.2/24,fd09::2/64.':
-      '这台机器在隧道内的地址和网段。同一个出口的每个客户端各用各的。IPv6 走隧道时，在逗号后面写 IPv6 地址：10.9.0.2/24,fd09::2/64。',
+  'This machine\'s address inside the tunnel, with its network. Each client of an exit has its own. With IPv6 through the tunnel, its IPv6 address follows after a comma: 10.9.0.2/24,fd09::2/64.': '这台机器在隧道内的地址和网段。同一个出口的每个客户端各用各的。IPv6 走隧道时，在逗号后面写 IPv6 地址：10.9.0.2/24,fd09::2/64。',
   'Name': '名称',
   'What the system calls the adapter.': '系统里这块网卡的名字。',
   'Largest packet': '最大包长',
@@ -1068,14 +1042,8 @@ const Map<String, String> zh = {
   'For the exits that share one password. A server has its own, set where the server is.':
       '用于共用密码的出口。服务器各有各的，在服务器那里设置。',
   'UDP unless the path does not pass it.': '除非线路不放行 UDP，否则用 UDP。',
-  'UDP, then TCP if it fails': '先 UDP，不通再用 TCP',
   'Fake-TCP': 'fake-TCP',
   'UDP, then fake-TCP if it stops': '先 UDP，不通了改 fake-TCP',
-  'TLS server name': 'TLS 服务器名',
-  'Named, the TCP stream is wrapped in TLS that asks for it. Empty, plain TCP.':
-      '填写后，TCP 流外面包一层请求该名称的 TLS。留空则为普通 TCP。',
-  'Accept any certificate': '接受任何证书',
-  'For a server with a certificate it signed itself.': '用于使用自签名证书的服务器。',
   'Every datagram keyed by the password, with no fixed bytes. Set on both ends; a public server needs it or a look.':
       '每个数据报都用密码加密变形，没有固定字节。两端都要开；公网服务器需要开它或使用外形。',
   'Each datagram begins': '每个数据报的开头',
@@ -1083,8 +1051,6 @@ const Map<String, String> zh = {
   'With nothing fixed': '没有固定内容',
   'As a TLS record': '像 TLS 记录',
   'Look': '外形',
-  'A session opens as a browser\'s handshake to a site, in the obfuscation\'s place: QUIC over UDP, TLS over TCP.':
-      '会话开头做成浏览器访问某个站点的握手，代替混淆：UDP 上用 QUIC，TCP 上用 TLS。',
   'None': '无',
   'The site the look asks for': '外形请求的站点',
   'The name the server was given for its look.': '服务器配置外形时用的站点名。',
@@ -1169,4 +1135,11 @@ const Map<String, String> zh = {
       '代理模式下 yamabiko 还不能使用服务器：它用下面的出口。服务器用于网卡模式。',
   'As a proxy yamabiko does not go by servers yet: it needs an exit that shares the password, and the servers have to be taken out before this is saved.':
       '代理模式下 yamabiko 还不能使用服务器：需要一个共用密码的出口，保存之前要先把服务器移除。',
+  'Further ways (also) go over UDP to the server itself, not beside a relay chain.':
+      '备用地址（also）经 UDP 直达出口本身，不能与中继链同用。',
+  'A session opens as a browser\'s handshake to a site, in the obfuscation\'s place: QUIC over UDP, TLS under TCP headers.':
+      '会话以浏览器对某站点的握手开场，代替混淆：UDP 上是 QUIC，TCP 头下是 TLS。',
+  'Further ways (also)': '备用地址 (also)',
+  'Other addresses of the same server, by commas: a bare address takes its ports, an address with a port is that way only.':
+      '同一出口的其它地址，逗号分隔：裸地址跟出口同端口段，带端口的只走那个端口。',
 };

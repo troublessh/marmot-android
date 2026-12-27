@@ -37,7 +37,7 @@ rules = ["cidr,8.8.8.0/24,direct"]
 `)
 	out := composeTOML(fieldsFromDoc(doc), doc.Str("password", ""))
 	for _, want := range []string{
-		`transport = "tcp"`,
+		`transport = "udp"`, // tcp of before 312 is written back as the udp it now is
 		`tcp-sni = "www.example.com"`,
 		`tcp-insecure = true`,
 		`socks-listen = "127.0.0.1:1080"`,
@@ -326,7 +326,8 @@ autotune = "1m"
 verbose = true
 metrics = "127.0.0.1:9302"
 control = "127.0.0.1:9301"
-transport = "tcp"
+transport = "udp"
+also = "2001:db8::7,192.0.2.8:16000"
 tcp-sni = "example.com"
 tcp-insecure = true
 socks-listen = "0.0.0.0:1080"
@@ -486,7 +487,7 @@ func TestFieldsNodesAsFieldsAndThePassword(t *testing.T) {
 		t.Fatalf("node_specs = %v", f["node_specs"])
 	}
 	first := specs[0].(map[string]any)
-	for k, want := range map[string]any{"name": "n1", "server": "198.51.100.1:443", "password": "p@w", "transport": "tcp", "obfs": true, "obfs_prefix": "tls", "sni": "www.example.org", "look": ""} {
+	for k, want := range map[string]any{"name": "n1", "server": "198.51.100.1:443", "password": "p@w", "transport": "udp", "obfs": true, "obfs_prefix": "tls", "sni": "", "look": ""} {
 		if first[k] != want {
 			t.Errorf("first node's %s = %v, want %v", k, first[k], want)
 		}
@@ -532,7 +533,7 @@ func TestFieldsNodesAsFieldsAndThePassword(t *testing.T) {
 		t.Fatalf("nodes = %q", nodes)
 	}
 	for i, want := range []subscribe.Node{
-		{Name: "osaka", Server: "198.51.100.2:15300", Password: "b", Transport: "tcp"},
+		{Name: "osaka", Server: "198.51.100.2:15300", Password: "b", Transport: "udp"}, // the form said tcp; it reads back as udp
 		{Name: "new", Server: "198.51.100.3:443", Password: "c d", Transport: "udp", Obfs: true, ObfsPrefix: "tls"},
 	} {
 		got, err := subscribe.ParseURI(nodes[1+i])

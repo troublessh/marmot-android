@@ -21,7 +21,6 @@ package yamabiko
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"flag"
 	"fmt"
@@ -41,7 +40,6 @@ import (
 	"github.com/AFK-in-RL/tsubasa/metrics"
 	"github.com/AFK-in-RL/tsubasa/netcfg"
 	"github.com/AFK-in-RL/tsubasa/relay"
-	"github.com/AFK-in-RL/tsubasa/streamconn"
 	"github.com/AFK-in-RL/tsubasa/tun"
 	"github.com/AFK-in-RL/tsubasa/version"
 	"github.com/AFK-in-RL/yamabiko/internal/appengine"
@@ -68,7 +66,8 @@ var knownKeys = map[string]bool{
 	"dns":          true,
 	"apps.enabled": true, "apps.smart-dns": true,
 	"apps.direct": true, "apps.smart": true, "apps.proxy": true,
-	"transport": true, "tcp-sni": true, "tcp-insecure": true,
+	"transport": true, "tcp-sni": true, "tcp-insecure": true, // the last two of the TCP channel that is gone: passed over
+	"also":         true, // further ways to the exits' server, as also= in a link (exits mode; nodes carry their own)
 	"socks-listen": true, "reorder": true, "paths": true,
 	"subscription.url": true, "subscription.updated": true, "subscription.nodes": true,
 	"names.enabled": true, "names.auto": true, "names.domestic": true, "names.probe": true, "names.subnet": true,
@@ -185,24 +184,42 @@ func prepare(doc *conf.Doc, verbose bool) (*prepared, error) {
 	if err != nil {
 		return nil, err
 	}
+	oldTransport(doc)
+	// Names first, while no tunnel exists to swallow their DNS: the
+	// servers' and the named further ways', kept last-known for moves
+	// and reconnects (resolve.go).
+	preResolve(context.Background(), nodes, addrs)
+	for _, h := range (subscribe.Node{Also: doc.Str("also", "")}).AlsoHosts() {
+		resolveHost(context.Background(), h.Host)
+	}
+	also, err := configAlso(doc)
+	if err != nil {
+		return nil, err
+	}
+	if len(also) > 0 && tp != yamabikoTransportUDP && tp != yamabikoTransportFakeTCPAuto {
+		return nil, fmt.Errorf("also is further ways over UDP to a server itself: not for transport=%s", tp)
+	}
 
 	cfg := relay.Config{
 		PSK: pskFor(pw), Win: win, MaxWire: doc.Int("mtu", 1452), Policy: pol, MaxRate: maxRate,
 		Calibrate: doc.Bool("calibrate", true),
 		FEC:       relay.FECConfig{Enabled: doc.Bool("fec.enabled", false), MaxGen: doc.Int("fec.gen", 16), MinRedundancy: doc.Int("fec.min", 0), ResidualTarget: doc.Float("fec.target", 0), HARQ: doc.Bool("fec.harq", true)},
 		CC:        doc.Bool("cc.enabled", false),
-		Obfs: doc.Bool("obfs.enabled", false), ObfsPrefix: doc.Str("obfs.prefix", "none"),
+		Obfs:      doc.Bool("obfs.enabled", false), ObfsPrefix: doc.Str("obfs.prefix", "none"),
 		Look: configLook(doc), LookName: configLookName(doc),
 		Reorder:   doc.Bool("reorder", true),
 		Paths:     doc.Int("paths", 1),
 		Hop:       doc.Dur("hop", 0),
 		BlockIPv6: blockIPv6(doc),
 		Transport: relayTransportForYamabiko(tp),
-		Autotune:  doc.Dur("autotune", 0), Report: doc.Dur("report", 0),
+		Also:      also,
+		// All that is open in the session is streams and datagram exchanges
+		// this end began, where TCP goes as streams: under the QUIC look the
+		// session's flows may then rest and come back as a browser's do.
+		Rests:    doc.Bool("streams.tcp", true),
+		Autotune: doc.Dur("autotune", 0), Report: doc.Dur("report", 0),
 	}
-	// transport = auto judges UDP by PathStat.Sent: in rc.3 those counts are
-	// kept only when acks are on, so turn them on (paths > 1 does it too).
-	cfg.Measure = cfg.CC || cfg.Autotune > 0 || cfg.Report > 0 || tp == yamabikoTransportAutoTCP
+	cfg.Measure = cfg.CC || cfg.Autotune > 0 || cfg.Report > 0
 	// A process told how much memory to keep within holds less of what its
 	// streams have not sent: see sendBufferFor.
 	cfg.StreamSendBuffer = sendBufferFor(debug.SetMemoryLimit(-1))
@@ -360,7 +377,7 @@ func Main() {
 	// The node's server is resolved now, once: the split routes pin this
 	// address outside the tunnel, and the names desk must leave it alone.
 	if haveNode {
-		a, rerr := net.ResolveUDPAddr("udp", activeNodeBuild.Addr)
+		a, rerr := resolveServerAddr(ctx, activeNodeBuild.Addr)
 		if rerr != nil {
 			log.Fatalf("yamabiko: node %q address %q: %v", activeNode.Name, activeNodeBuild.Addr, rerr)
 		}
@@ -369,6 +386,11 @@ func Main() {
 	// What the split routes keep outside the tunnel: the exits, or every node
 	// that resolves now, so that a move to another node needs no route then.
 	pinned := slices.Clone(addrs)
+	if !haveNode {
+		for _, w := range cfg.Also { // the exits' further ways stay outside too
+			pinned = append(pinned, net.UDPAddrFromAddrPort(w))
+		}
+	}
 	if haveNode {
 		pinned = append(pinned, resolveNodes(ctx, nodes, activeNode.Name)...)
 	}
@@ -481,8 +503,7 @@ func Main() {
 
 	// The transport value was validated before any TUN or route changes.
 	var client relay.Transport
-	started := false                             // the auto case calls Start() itself (to detect UDP failure)
-	if !haveNode && tp != yamabikoTransportTCP { // a node's client says so itself (nodeClient)
+	if !haveNode {
 		if w := relay.ObfsWarning(cfg.Obfs || cfg.Look != "", addrs[0].String()); w != "" {
 			log.Printf("yamabiko: %s", w)
 		}
@@ -490,64 +511,23 @@ func Main() {
 			log.Printf("yamabiko: %s", w)
 		}
 	}
-	switch {
-	case haveNode:
+	if haveNode {
 		// Structured per-node path: build from the active node's own server/
 		// password/transport/obfs. A move to another node builds its client
 		// beside this one (liveClient).
 		n, nb := activeNode, activeNodeBuild
-		client = nodeClient(nb, addrs[0], port, doc.Bool("tcp-insecure", false), keepalive)
+		client = nodeClient(nb, addrs[0], port, keepalive)
 		exitNames = []string{n.Name}
-		log.Printf("yamabiko: node %q via %s (tcp=%v obfs=%v)", n.Name, nb.Addr, nb.UseTCP, nb.Cfg.Obfs)
-	case tp == yamabikoTransportTCP:
-		var tlsConf *tls.Config
-		if sni := strings.TrimSpace(doc.Str("tcp-sni", "")); sni != "" {
-			tlsConf = streamconn.ClientTLSConfig(sni, doc.Bool("tcp-insecure", false))
-		}
-		client = relay.NewStreamPacketClient(port, relay.StreamDialerControl(addrs[0].String(), tlsConf, cfg.Control), cfg)
-		log.Printf("yamabiko: transport=tcp (tls=%v) -> %s", tlsConf != nil, addrs[0])
-	case tp == yamabikoTransportAutoTCP:
-		// Try UDP first; if it doesn't establish quickly (UDP blocked/QoS'd),
-		// give up and fall back to the TCP stream transport to the same server.
-		udpCtx, udpCancel := context.WithCancel(clientCtx)
-		defer udpCancel()
-		udpCli := relay.NewPacketClient(port, addrs, cfg, keepalive)
-		udpDone := make(chan error, 1)
-		go func() { udpDone <- udpCli.Start(udpCtx) }()
-		select {
-		case err := <-udpDone:
-			if err != nil {
-				log.Fatalf("yamabiko: %v", err)
-			}
-			client = udpCli
-			log.Printf("yamabiko: transport=auto -> UDP established (%s)", addrs[0])
-		case <-time.After(8 * time.Second):
-			udpCancel() // stop the UDP handshake retries
-			<-udpDone
-			udpCli.Wait()
-			var tlsConf *tls.Config
-			if sni := strings.TrimSpace(doc.Str("tcp-sni", "")); sni != "" {
-				tlsConf = streamconn.ClientTLSConfig(sni, doc.Bool("tcp-insecure", false))
-			}
-			sc := relay.NewStreamPacketClient(port, relay.StreamDialerControl(addrs[0].String(), tlsConf, cfg.Control), cfg)
-			if err := sc.Start(clientCtx); err != nil {
-				log.Fatalf("yamabiko: transport=auto TCP fallback: %v", err)
-			}
-			client = sc
-			log.Printf("yamabiko: transport=auto -> UDP timed out, using TCP (tls=%v) -> %s", tlsConf != nil, addrs[0])
-		}
-		started = true
-	case tp == yamabikoTransportFakeTCP || tp == yamabikoTransportFakeTCPAuto:
+		log.Printf("yamabiko: node %q via %s (transport=%s obfs=%v)", n.Name, nb.Addr, n.Transport, nb.Cfg.Obfs)
+	} else {
 		client = relay.NewPacketClient(port, addrs, cfg, keepalive)
-		log.Printf("yamabiko: transport=%s -> %s", tp, addrs[0])
-	default:
-		client = relay.NewPacketClient(port, addrs, cfg, keepalive)
+		if tp != yamabikoTransportUDP {
+			log.Printf("yamabiko: transport=%s -> %s", tp, addrs[0])
+		}
 	}
 	log.Printf("yamabiko: %s <-> exits %v (active %s, calibrate=%v fec=%v obfs=%v)", dev.Name(), exitNames, exitNames[0], cfg.Calibrate, cfg.FEC.Enabled, cfg.Obfs)
-	if !started { // the auto case already Start()ed its chosen transport
-		if err := client.Start(clientCtx); err != nil {
-			log.Fatalf("yamabiko: %v", err)
-		}
+	if err := client.Start(clientCtx); err != nil {
+		log.Fatalf("yamabiko: %v", err)
 	}
 	live := newMovingTunnel(ctx, mux, client, port, stopFirst, movingParts{
 		doc: doc, cfgPath: path, cfg: cfg, nodes: nodes, haveNode: haveNode, active: exitNames[0],
@@ -727,7 +707,7 @@ func parseExits(d *conf.Doc) (names []string, addrs []*net.UDPAddr, err error) {
 		}
 	}
 	for _, e := range list {
-		a, rerr := net.ResolveUDPAddr("udp", e.addr)
+		a, rerr := resolveServerAddr(context.Background(), e.addr)
 		if rerr != nil {
 			return nil, nil, fmt.Errorf("resolve exit %q (%s): %w", e.name, e.addr, rerr)
 		}
@@ -866,11 +846,23 @@ func parseIPv4ConfigAddr(key, raw, def string) (netip.Addr, error) {
 
 const (
 	yamabikoTransportUDP         = "udp"
-	yamabikoTransportTCP         = "tcp"
-	yamabikoTransportAutoTCP     = "auto"
 	yamabikoTransportFakeTCP     = "faketcp"
 	yamabikoTransportFakeTCPAuto = "faketcp-auto"
 )
+
+// oldTransport says what became of the TCP channel, if the configuration asks for it.
+func oldTransport(d *conf.Doc) {
+	const gone = "asks for the TCP channel, which is gone: UDP is used. Where UDP does not get through, make it faketcp-auto"
+	if tp := strings.ToLower(strings.TrimSpace(d.Str("transport", ""))); tp == "tcp" || tp == "auto" {
+		log.Printf("yamabiko: transport = %q %s", tp, gone)
+	}
+	for _, n := range d.Strs("nodes") {
+		if strings.Contains(n, "transport=tcp") || strings.Contains(n, "transport=auto") {
+			_, name, _ := strings.Cut(n, "#")
+			log.Printf("yamabiko: the link of node %q %s", name, gone)
+		}
+	}
+}
 
 func parseYamabikoTransport(raw string) (string, error) {
 	tp := strings.ToLower(strings.TrimSpace(raw))
@@ -878,20 +870,58 @@ func parseYamabikoTransport(raw string) (string, error) {
 		tp = yamabikoTransportUDP
 	}
 	switch tp {
-	case yamabikoTransportUDP, yamabikoTransportTCP, yamabikoTransportAutoTCP, yamabikoTransportFakeTCP, yamabikoTransportFakeTCPAuto:
+	case yamabikoTransportUDP, yamabikoTransportFakeTCP, yamabikoTransportFakeTCPAuto:
 		return tp, nil
+	case "tcp", "auto": // the TCP channel of releases before 312 (oldTransport says so)
+		return yamabikoTransportUDP, nil
 	default:
-		return "", fmt.Errorf("invalid transport %q (want udp, tcp, auto, faketcp, or faketcp-auto)", raw)
+		return "", fmt.Errorf("invalid transport %q (want udp, faketcp, or faketcp-auto)", raw)
 	}
+}
+
+// configTransport is the config's transport as it is used, or as it stands where it is none.
+func configTransport(d *conf.Doc) string {
+	raw := d.Str("transport", "")
+	if tp, err := parseYamabikoTransport(raw); err == nil {
+		return tp
+	}
+	return raw
+}
+
+// configAlso is the config's also: further ways to the exits' server, by
+// commas as in a link's also= — an address of its own (the server's own
+// ports, the hop range the app spreads included), or IP:PORT of what
+// forwards to it (that one way only). Nodes carry their own in their
+// links; this one is the exits' and never a node's (shapeNode).
+func configAlso(d *conf.Doc) ([]netip.AddrPort, error) {
+	raw := strings.TrimSpace(d.Str("also", ""))
+	if raw == "" {
+		return nil, nil
+	}
+	n := subscribe.Node{Also: raw}
+	if !n.AlsoValid() {
+		return nil, fmt.Errorf("also=%q: want IP addresses, hostnames, or either with :PORT, by commas", raw)
+	}
+	// Named ways answer at their last-known addresses: prepare resolved
+	// them before the tunnel, and validation must not do DNS. One never
+	// resolved is dropped, the other ways stand.
+	return resolvedWays(n), nil
 }
 
 // configLook is the config's look: "quic", or "" for none (which may be written
 // "none", as the panel's form does).
 func configLook(d *conf.Doc) string {
-	if v := strings.ToLower(strings.TrimSpace(d.Str("look", ""))); v != "none" {
+	switch v := strings.ToLower(strings.TrimSpace(d.Str("look", ""))); v {
+	case "none":
+		return ""
+	case "tls":
+		if configTransport(d) == yamabikoTransportUDP {
+			return "quic" // of the TCP channel, whose place UDP takes
+		}
+		return v
+	default:
 		return v
 	}
-	return ""
 }
 
 // configLookName is the server name the config's look asks for. Without a look

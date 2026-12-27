@@ -80,6 +80,10 @@ class AppState extends ChangeNotifier {
   /// 这类主要功能，也不改数据面参数。
   bool batterySaver = false;
 
+  /// UDP 走 streams（streams.udp）：默认关。旧服务端可能不收 datagram
+  /// streams，开之前先确认出口已升 312；关着时 UDP 走隧道包、吃 FEC。
+  bool streamsUdp = false;
+
   // ---- 节点测速 (latency, ms, per node server) ----
   // Missing = not probed yet; null = the probe got no answer. For a
   // relay-chain node this is only the hop to its first relay (see
@@ -89,13 +93,21 @@ class AppState extends ChangeNotifier {
 
   /// Probes every saved node in parallel; results land in [latency].
   Future<void> probeLatencies() async {
-    await Future.wait([for (final n in nodes) _probeLatency(n.server)]);
+    await Future.wait([for (final n in nodes) _probeLatency(n)]);
   }
 
-  Future<void> _probeLatency(String server) async {
+  Future<void> _probeLatency(NodeConfig node) async {
+    final server = node.server;
     if (server.isEmpty || _probing.contains(server)) return;
     _probing.add(server);
-    final ms = await _rttMs(server);
+    // The server's own address first, then its further ways (also=): a
+    // node whose main address is down but whose other way answers is up.
+    // A via node has no also, so its figure stays the relay hop's.
+    var ms = await _rttMs(server);
+    for (final addr in node.alsoProbeAddrs) {
+      if (ms != null) break;
+      ms = await _rttMs(addr);
+    }
     _probing.remove(server);
     // A null result (timeout) must still be recorded: latency[server]
     // reads null both when missing and when probed-with-no-answer, so
@@ -316,8 +328,8 @@ class AppState extends ChangeNotifier {
   // ---- metrics ----
   StatsSnapshot? stats;
 
-  /// The default lane's transport as the core reports it: "udp" or "tcp"
-  /// (the TCP/TLS stream transport = auto falls back to). Empty: unknown.
+  /// The default lane's transport as the core reports it: "udp" since 312
+  /// (the TCP channel is gone). Empty: unknown.
   String wireTransport = '';
   List<PathStat> paths = const []; // multi-path session paths (control /status)
   // The 流量 page's span: 1 (今日) / 7 (近一周) / 30 (近一月). A new span is
@@ -407,6 +419,7 @@ class AppState extends ChangeNotifier {
     }
     ipLookup = sp.getBool('ipLookup') ?? true;
     batterySaver = sp.getBool('batterySaver') ?? false;
+    streamsUdp = sp.getBool('streamsUdp') ?? false;
     perAppMode = sp.getString('perAppMode') ?? 'off';
     perApp = sp.getStringList('perApp') ?? [];
     try {
@@ -510,6 +523,7 @@ class AppState extends ChangeNotifier {
     await sp.setString('palette', palette);
     await sp.setBool('ipLookup', ipLookup);
     await sp.setBool('batterySaver', batterySaver);
+    await sp.setBool('streamsUdp', streamsUdp);
     await sp.setString('perAppMode', perAppMode);
     await sp.setStringList('perApp', perApp);
     // jsonEncode keeps map iteration order: pin order is stored as-is.
@@ -531,6 +545,63 @@ class AppState extends ChangeNotifier {
   /// tunnel would map apps onto lanes its config never declared.
   /// Returns the TOML for [node] ('' when there is no node to build one
   /// for; the per-app keys are still synced).
+  /// Server and further-way (also=) names, resolved before the tunnel
+  /// is built: fresh where DNS answers, last-known (persisted) where it
+  /// does not, so a reconnect never needs DNS through the half-open
+  /// tunnel for the server itself. The app is outside its own VPN, and
+  /// the core does the same on its side; this keeps the tile's stored
+  /// config addressed too.
+  Future<Map<String, List<String>>> _resolveHosts() async {
+    final sp = await SharedPreferences.getInstance();
+    var cache = <String, List<String>>{};
+    try {
+      final raw = sp.getString('hostIpCache');
+      if (raw != null) {
+        cache = (jsonDecode(raw) as Map).map(
+          (k, v) => MapEntry(k as String, (v as List).cast<String>()),
+        );
+      }
+    } catch (_) {}
+    final hosts = <String>{};
+    for (final n in nodes) {
+      final h = hostOf(n.server).toLowerCase();
+      if (isHostname(h)) hosts.add(h);
+      final norm = normalizeAlso(n.also);
+      if (norm != null && norm.isNotEmpty) {
+        for (final e in norm.split(',')) {
+          final eh = hostOf(e).toLowerCase();
+          if (isHostname(eh)) hosts.add(eh);
+        }
+      }
+    }
+    var changed = false;
+    await Future.wait([
+      for (final h in hosts)
+        () async {
+          try {
+            final addrs = await InternetAddress.lookup(
+              h,
+            ).timeout(const Duration(seconds: 3));
+            if (addrs.isNotEmpty) {
+              // IPv4 first: the server address takes the first entry.
+              final ips = [
+                for (final a in addrs)
+                  if (a.type == InternetAddressType.IPv4) a.address,
+                for (final a in addrs)
+                  if (a.type != InternetAddressType.IPv4) a.address,
+              ];
+              cache[h] = ips;
+              changed = true;
+            }
+          } catch (_) {
+            // Last-known stands.
+          }
+        }(),
+    ]);
+    if (changed) await sp.setString('hostIpCache', jsonEncode(cache));
+    return cache;
+  }
+
   Future<String> _syncTileConfig(NodeConfig? node) async {
     final sp = await SharedPreferences.getInstance();
     var toml = '';
@@ -540,9 +611,11 @@ class AppState extends ChangeNotifier {
         split: split,
         ipLookup: ipLookup,
         batterySaver: batterySaver,
+        streamsUdp: streamsUdp,
         nameRules: nameRules,
         lanes: {...lanes, ...appLanes},
         nodes: nodes,
+        resolvedHosts: await _resolveHosts(),
       );
       await sp.setString('tileToml', toml);
     } else {
@@ -756,8 +829,10 @@ class AppState extends ChangeNotifier {
     }
     final pinned = perAppNode.values.where((v) => v == name).length;
     if (pinned > 0) {
-      reasons.add('「$name」被 $pinned 个应用指定为单独节点，'
-          '请先在首页取消这些应用的指定再删除');
+      reasons.add(
+        '「$name」被 $pinned 个应用指定为单独节点，'
+        '请先在首页取消这些应用的指定再删除',
+      );
     }
     return reasons.isEmpty ? null : '${reasons.join('；')}。';
   }
@@ -1136,6 +1211,14 @@ class AppState extends ChangeNotifier {
     if (conn == ConnState.connected) restart();
   }
 
+  void setStreamsUdp(bool v) {
+    if (streamsUdp == v) return;
+    streamsUdp = v;
+    _persist();
+    notifyListeners();
+    if (conn == ConnState.connected) restart();
+  }
+
   // ------------------------------------------------------------- 分流: names
 
   /// Replaces the name rules; a running tunnel picks them up on a restart.
@@ -1146,10 +1229,11 @@ class AppState extends ChangeNotifier {
     if (conn == ConnState.connected) restart();
   }
 
-  // ---- 规则包（10 个域名列表，自动下载，每天检查更新） ----
+  // ---- 规则包（9 个域名列表，自动下载，每天检查更新） ----
 
-  /// Where the pack and its manifest live.
-  static const rulesPackBase = 'https://dl.1122275.xyz/rules';
+  /// Where the pack and its manifest live: our own mirror of the upstream
+  /// pack, same manifest format and file names.
+  static const rulesPackBase = 'https://abraced.com/rules';
 
   /// The manifest's version (its date) and how many entries its lists hold.
   String rulesPackVersion = '';
@@ -1179,18 +1263,38 @@ class AppState extends ChangeNotifier {
         if (m is! Map) return '规则包清单格式不对';
         final lists = m['lists'] is List ? m['lists'] as List : const [];
         final counts = <String, int>{};
+        final expected = {for (final l in kRuleLists) l.file: l.count};
         for (final e in lists) {
           if (e is! Map) continue;
           final file = '${e['file'] ?? ''}';
           final sha = '${e['sha256'] ?? ''}';
           if (file.isEmpty || sha.isEmpty) continue;
-          counts[file] = (e['count'] as num?)?.toInt() ?? 0;
+          // Only the lists this build uses; anything else in the manifest
+          // (a list we dropped, say) is neither downloaded nor counted.
+          final want = expected[file];
+          if (want == null) continue;
+          final count = (e['count'] as num?)?.toInt() ?? 0;
+          if (count * 2 < want) {
+            // The upstream list came out empty or gutted (greatfire went
+            // to 0 entries on 2026-12-27 and took every node down with
+            // it): keep the copy on disk and its old count, download
+            // nothing. _syncPackRules also skips an empty file, so even
+            // a phone that already took the empty copy stays connectable.
+            counts[file] = rulesPackCounts[file] ?? want;
+            continue;
+          }
+          counts[file] = count;
           final f = File('${folder.path}/$file');
-          if (f.existsSync() && _shaOf(f) == sha) continue;
+          if (f.existsSync() && _shaOf(f) == sha && _listFileHasEntries(f)) {
+            continue;
+          }
           try {
             final bytes = await _packFetch(client, '$rulesPackBase/$file');
             if (bytes.isEmpty) continue;
             if (sha256.convert(bytes).toString() != sha) continue;
+            // The manifest count can lie about a body whose sha matches:
+            // count the entries that actually arrived before writing.
+            if (_countListEntries(bytes) * 2 < want) continue;
             final tmp = File('${f.path}.tmp');
             await tmp.writeAsBytes(bytes, flush: true);
             await tmp.rename(f.path);
@@ -1244,9 +1348,66 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Whether one line of a list file is an entry, rather than blank, a
+  /// comment, or the YAML `payload:` header. A list published empty is
+  /// just that header (9 bytes), so byte length alone cannot tell.
+  static bool _isListEntry(String raw) {
+    final line = raw.trim();
+    return line.isNotEmpty &&
+        line != 'payload:' &&
+        !line.startsWith('#') &&
+        !line.startsWith('//') &&
+        !line.startsWith(';');
+  }
+
+  /// How many entries a downloaded list body actually holds.
+  static int _countListEntries(List<int> bytes) {
+    var n = 0;
+    final text = utf8.decode(bytes, allowMalformed: true);
+    for (final raw in const LineSplitter().convert(text)) {
+      if (_isListEntry(raw)) n++;
+    }
+    return n;
+  }
+
+  /// Whether the list file on disk holds any entry at all. Reads in
+  /// chunks and stops at the first entry, so a healthy multi-megabyte
+  /// list costs one chunk; only an empty or header-only file reads on.
+  static bool _listFileHasEntries(File f) {
+    RandomAccessFile? raf;
+    try {
+      raf = f.openSync();
+      final len = raf.lengthSync();
+      var read = 0;
+      var carry = '';
+      while (read < len) {
+        final chunk = raf.readSync(65536);
+        if (chunk.isEmpty) break;
+        read += chunk.length;
+        final lines = (carry + utf8.decode(chunk, allowMalformed: true)).split(
+          '\n',
+        );
+        // The last piece may be a line split across chunks; hold it back
+        // unless this was the end of the file.
+        carry = read < len ? lines.removeLast() : '';
+        for (final raw in lines) {
+          if (_isListEntry(raw)) return true;
+        }
+      }
+      return _isListEntry(carry);
+    } catch (_) {
+      return false;
+    } finally {
+      raf?.closeSync();
+    }
+  }
+
   /// Makes the list rules match the pack: one `list,<path>,<verdict>` per
   /// list on disk, in [kRuleLists] order (later wins), keeping the
-  /// hand-written rules as they are. Writes nothing when already right.
+  /// hand-written rules as they are. A list file with no entries gets no
+  /// rule: the core refuses the whole config over an empty list, which
+  /// once made every node unconnectable. Writes nothing when already
+  /// right.
   Future<void> _syncPackRules() async {
     final dir = await YamabikoCore.filesDir();
     if (dir.isEmpty) return;
@@ -1256,12 +1417,12 @@ class AppState extends ChangeNotifier {
     ];
     final want = <NameRule>[
       for (final l in kRuleLists)
-        if (File('$dir/lists/${l.file}').existsSync())
+        if (_listFileHasEntries(File('$dir/lists/${l.file}')))
           NameRule(NameRule.listKind, '$dir/lists/${l.file}', l.verdict),
     ];
     final custom = <NameRule>[
       for (final f in customSets.files)
-        if (File(f.path).existsSync())
+        if (_listFileHasEntries(File(f.path)))
           NameRule(NameRule.listKind, f.path, f.verdict),
     ];
     final next = [...manual, ...want, ...custom];

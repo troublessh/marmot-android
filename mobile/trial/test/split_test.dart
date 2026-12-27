@@ -203,7 +203,7 @@ void main() {
         name: 'JP',
         server: '203.0.113.7:15300',
         password: 'q',
-        transport: 'tcp',
+        transport: 'faketcp',
         obfsPrefix: 'tls',
         sni: 'a.example',
       );
@@ -219,8 +219,8 @@ void main() {
       expect(t, isNot(contains('exits =')));
       expect(t, contains('[lanes]\nwork = "JP"'));
       expect(t, contains('tsubasa://'));
-      // the lane's node is in the list with its own transport and TLS name
-      expect(t, contains('transport=tcp'));
+      // the lane's node is in the list with its own transport and name
+      expect(t, contains('transport=faketcp'));
       expect(t, contains('sni=a.example'));
       expect(t, contains('obfs=tls'));
     });
@@ -244,7 +244,7 @@ void main() {
       expect(nodes.first.obfs, isTrue);
       expect(nodes.first.obfsPrefix, 'none');
       expect(nodes.last.name, 'Osaka');
-      expect(nodes.last.transport, 'tcp');
+      expect(nodes.last.transport, 'udp'); // tcp of before 312 reads as udp
       expect(nodes.last.sni, 'a.b');
     });
 

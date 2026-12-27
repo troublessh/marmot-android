@@ -54,6 +54,7 @@ type cfgFields struct {
 	MTU         int            `json:"mtu"`
 	MaxRate     string         `json:"max_rate"` // the uplink's speed, as 30M: what the streams yamabiko sends keep under
 	Transport   string         `json:"transport"`
+	Also        string         `json:"also,omitempty"` // further ways to the exits' server, by commas
 	TCPSNI      string         `json:"tcp_sni"`
 	TCPInsecure bool           `json:"tcp_insecure"`
 	SocksListen string         `json:"socks_listen"`
@@ -175,7 +176,8 @@ func fieldsFromDoc(d *conf.Doc) cfgFields {
 		TunMTU:         tunMTU(d),
 		MTU:            d.Int("mtu", 1452),
 		MaxRate:        d.Str("max-rate", ""),
-		Transport:      d.Str("transport", "udp"),
+		Transport:      configTransport(d),
+		Also:           d.Str("also", ""),
 		TCPSNI:         d.Str("tcp-sni", ""),
 		TCPInsecure:    d.Bool("tcp-insecure", false),
 		SocksListen:    d.Str("socks-listen", ""),
@@ -364,7 +366,13 @@ func composeTOML(f cfgFields, password string) string {
 	if tp == "" {
 		tp = "udp"
 	}
+	if n, err := parseYamabikoTransport(tp); err == nil {
+		tp = n // tcp/auto of before 312 are written back as the udp they now are
+	}
 	fmt.Fprintf(&b, "transport = %s\n", q(tp))
+	if also := strings.TrimSpace(f.Also); also != "" {
+		fmt.Fprintf(&b, "also      = %s\n", q(also))
+	}
 	if f.TCPSNI != "" {
 		fmt.Fprintf(&b, "tcp-sni = %s\n", q(f.TCPSNI))
 	}

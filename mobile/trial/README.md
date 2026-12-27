@@ -42,11 +42,8 @@ gomobile-bound Go core and adds two things the iOS trial does not have:
   tablet, and muted text that clears 4.5:1 on both themes (#6C6C72 light /
   #B0B0B8 dark). The frosted glass is still an option (设置 → 设计参数 →
   玻璃材质), off by default.
-- 传输「自动」: UDP first, the TCP/TLS stream when UDP does not come up in
-  8 s or carries nothing back while sending, and back to UDP when a 30 s
-  probe gets through (`internal/yamabiko/autotransport.go`); the chnRoute
-  rule book's date and size with 立即更新 (Loyalsoldier/geoip cn.txt, 4,139
-  IPv4 CIDRs, refreshed every 7 days; `mobile/chnroute.go`) and the 诊断日志
+- 传输 UDP only（312 起 TCP 通道已移除，存量 tcp/auto 节点读作 udp）；
+  also= 备用地址与 streams.udp 开关（默认关）在节点编辑/设置页，诊断日志
   page. Per-app routing (设置 → 分应用代理, `lib/pages/per_app_page.dart`):
   不启用 / 仅选中 / 排除选中 over the launcher apps (icons rendered by the
   `listApps` channel), handed to YamabikoVpnService as `addAllowedApplication`

@@ -119,10 +119,8 @@ func configPassword(d *conf.Doc) string {
 // nodeBuild is everything needed to bring up the active node: a config with the
 // node's credentials/obfs overlaid, where to reach it, and how.
 type nodeBuild struct {
-	Cfg    relay.Config
-	Addr   string // host:port
-	UseTCP bool
-	SNI    string
+	Cfg  relay.Config
+	Addr string // host:port
 	// Via is the key of the chain of relays that carries the session, if any:
 	// Addr is then its first relay, and Cfg the session's with the server at
 	// its end.
@@ -155,14 +153,16 @@ func shapeNode(base relay.Config, n subscribe.Node, psk []byte) nodeBuild {
 	}
 	// The look is the node's too: one node may have it and the next not.
 	cfg.Look, cfg.LookName = n.Look, ""
-	sni := n.SNI
 	if n.Look != "" {
-		// The name is the look's: nothing else wraps the wire, neither the
-		// obfuscation nor, over TCP, a TLS of its own.
-		cfg.LookName, cfg.Obfs, sni = n.SNI, false, ""
+		// The name is the look's: nothing else wraps the wire.
+		cfg.LookName, cfg.Obfs = n.SNI, false
 	}
 	cfg.Transport = relayTransportForYamabiko(n.Transport)
-	return nodeBuild{Cfg: cfg, Addr: n.Server, UseTCP: n.Transport == yamabikoTransportTCP, SNI: sni}
+	// The node's own further ways, never the config's: a via node has none
+	// (subscribe refuses also beside via), so a top-level also cannot leak
+	// into a relay chain, where it would name the wrong server.
+	cfg.Also = resolvedWays(n)
+	return nodeBuild{Cfg: cfg, Addr: n.Server}
 }
 
 // applyRules loads the rules about addresses into a policy, one per line:

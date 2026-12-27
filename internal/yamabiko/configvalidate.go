@@ -108,8 +108,8 @@ func validateYamabikoDoc(d *conf.Doc) error {
 	cfg := relay.Config{
 		PSK: make([]byte, crypto.PSKSize), // a stand-in: only the shape is checked here
 		Win: win, MaxWire: mtu, Policy: pol,
-		FEC: relay.FECConfig{Enabled: d.Bool("fec.enabled", false), MaxGen: fecGen, MinRedundancy: fecMin, ResidualTarget: fecTarget, HARQ: d.Bool("fec.harq", true)},
-		CC:  d.Bool("cc.enabled", false),
+		FEC:  relay.FECConfig{Enabled: d.Bool("fec.enabled", false), MaxGen: fecGen, MinRedundancy: fecMin, ResidualTarget: fecTarget, HARQ: d.Bool("fec.harq", true)},
+		CC:   d.Bool("cc.enabled", false),
 		Obfs: d.Bool("obfs.enabled", false), ObfsPrefix: d.Str("obfs.prefix", "none"),
 		Look: configLook(d), LookName: configLookName(d),
 		Transport: relayTransportForYamabiko(tp),
@@ -118,16 +118,12 @@ func validateYamabikoDoc(d *conf.Doc) error {
 		return fmt.Errorf("look = %q needs look-name, the server name to ask for", cfg.Look)
 	}
 	// A look is the browser's way of opening a connection over the transport in
-	// use: QUIC over UDP, TLS over TCP. With transport = "auto" it is named for
-	// the UDP attempt, and the TCP fallback takes the TLS one.
+	// use: QUIC over UDP, TLS under TCP headers.
 	if want := lookFor(tp); cfg.Look != "" && cfg.Look != want {
-		if want == "" {
-			return fmt.Errorf("look = %q: transport = %q has no look", cfg.Look, tp)
-		}
 		return fmt.Errorf("look = %q is not the look of transport = %q, which is %q", cfg.Look, tp, want)
 	}
-	if cfg.Look != "" && strings.TrimSpace(d.Str("tcp-sni", "")) != "" {
-		return fmt.Errorf("tcp-sni wraps the stream in a TLS of its own; with a look, the name to ask for goes in look-name alone")
+	if _, err := configAlso(d); err != nil {
+		return err
 	}
 	if err := cfg.Validate(); err != nil {
 		return err
@@ -423,15 +419,11 @@ func validateMTURange(key string, mtu int) error {
 }
 
 // lookFor is the look a transport takes: "quic" where a session opens over UDP,
-// "tls" where it opens over TCP or under TCP headers. A transport that begins
-// over UDP and may change is named for UDP, and takes the TLS look when it
-// changes.
+// "tls" where it opens under TCP headers. A transport that begins over UDP and
+// may change is named for UDP, and takes the TLS look when it changes.
 func lookFor(tp string) string {
-	switch tp {
-	case yamabikoTransportUDP, yamabikoTransportAutoTCP, yamabikoTransportFakeTCPAuto:
-		return "quic"
-	case yamabikoTransportTCP, yamabikoTransportFakeTCP:
+	if tp == yamabikoTransportFakeTCP {
 		return "tls"
 	}
-	return ""
+	return "quic"
 }

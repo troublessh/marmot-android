@@ -4,21 +4,18 @@ package yamabiko
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"log"
 	"net"
 	"net/netip"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/AFK-in-RL/tsubasa/conf"
 	"github.com/AFK-in-RL/tsubasa/netcfg"
 	"github.com/AFK-in-RL/tsubasa/relay"
-	"github.com/AFK-in-RL/tsubasa/streamconn"
 	"github.com/AFK-in-RL/yamabiko/internal/subscribe"
 )
 
@@ -54,7 +51,6 @@ func newMovingTunnel(ctx context.Context, mux *tunMux, first relay.Transport, po
 		}
 	}
 	l := newLiveClient(ctx, mux, names, p.haveNode, first, port, cancel, p.active)
-	insecure := p.doc.Bool("tcp-insecure", false)
 
 	var pinMu sync.Mutex
 	pinned := map[netip.Addr]bool{}
@@ -114,7 +110,7 @@ func newMovingTunnel(ctx context.Context, mux *tunMux, first relay.Transport, po
 			if err := nb.Cfg.Validate(); err != nil {
 				return nil, 0, err
 			}
-			a, err := net.ResolveUDPAddr("udp", nb.Addr)
+			a, err := resolveServerAddr(ctx, nb.Addr)
 			if err != nil {
 				return nil, 0, err
 			}
@@ -124,8 +120,17 @@ func newMovingTunnel(ctx context.Context, mux *tunMux, first relay.Transport, po
 			if err := wireOutside(nb.Cfg.Control, a, p.devName); err != nil {
 				return nil, 0, err
 			}
-			log.Printf("yamabiko: reaching node %q via %s (tcp=%v obfs=%v)", name, a, nb.UseTCP, nb.Cfg.Obfs)
-			return nodeClient(nb, a, port, insecure, p.keepalive), slices.Index(names, name), nil
+			// A further way (also=) that cannot be kept outside the tunnel
+			// is dropped, not fatal: the server's own address still goes.
+			nb.Cfg.Also = slices.DeleteFunc(nb.Cfg.Also, func(w netip.AddrPort) bool {
+				err := pin(net.UDPAddrFromAddrPort(w))
+				if err != nil {
+					log.Printf("yamabiko: node %q goes without its way by %v: %v", name, w, err)
+				}
+				return err != nil
+			})
+			log.Printf("yamabiko: reaching node %q via %s (transport=%s obfs=%v)", name, a, nodes[i].Transport, nb.Cfg.Obfs)
+			return nodeClient(nb, a, port, p.keepalive), slices.Index(names, name), nil
 		}
 		return l
 	}
@@ -140,29 +145,13 @@ func newMovingTunnel(ctx context.Context, mux *tunMux, first relay.Transport, po
 		if err := wireOutside(p.cfg.Control, rot[0], p.devName); err != nil {
 			return nil, 0, err
 		}
-		if _, ok := first.(*relay.StreamClient); ok {
-			var tlsConf *tls.Config
-			if sni := strings.TrimSpace(p.doc.Str("tcp-sni", "")); sni != "" {
-				tlsConf = streamconn.ClientTLSConfig(sni, insecure)
-			}
-			return relay.NewStreamPacketClient(port, relay.StreamDialerControl(rot[0].String(), tlsConf, p.cfg.Control), p.cfg), i, nil
-		}
 		return relay.NewPacketClient(port, rot, p.cfg, p.keepalive), i, nil
 	}
 	return l
 }
 
 // nodeClient is the client for a node at a resolved address.
-func nodeClient(nb nodeBuild, a *net.UDPAddr, port *tunPort, insecure bool, keepalive time.Duration) relay.Transport {
-	if nb.UseTCP {
-		var tlsConf *tls.Config
-		if nb.SNI != "" {
-			tlsConf = streamconn.ClientTLSConfig(nb.SNI, insecure)
-		}
-		// The resolved address, which the routes keep outside the tunnel:
-		// resolving the name again on a reconnect could give one they do not.
-		return relay.NewStreamPacketClient(port, relay.StreamDialerControl(a.String(), tlsConf, nb.Cfg.Control), nb.Cfg)
-	}
+func nodeClient(nb nodeBuild, a *net.UDPAddr, port *tunPort, keepalive time.Duration) relay.Transport {
 	if w := relay.ObfsWarning(nb.Cfg.Obfs || nb.Cfg.Look != "", a.String()); w != "" {
 		log.Printf("yamabiko: %s", w)
 	}
@@ -187,6 +176,13 @@ func resolveNodes(ctx context.Context, nodes []subscribe.Node, active string) []
 	defer cancel()
 	var mu sync.Mutex
 	var out []*net.UDPAddr
+	for _, n := range nodes {
+		// The further ways (also=) are addresses too: kept outside the
+		// tunnel from the start, the active node's included.
+		for _, w := range resolvedWays(n) {
+			out = append(out, net.UDPAddrFromAddrPort(w))
+		}
+	}
 	var wg sync.WaitGroup
 	for _, n := range nodes {
 		if n.Name == active {
@@ -199,8 +195,8 @@ func resolveNodes(ctx context.Context, nodes []subscribe.Node, active string) []
 			if err != nil {
 				return
 			}
-			ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-			if err != nil || len(ips) == 0 {
+			ips := resolveHost(ctx, host)
+			if len(ips) == 0 {
 				return
 			}
 			ip := ips[0]

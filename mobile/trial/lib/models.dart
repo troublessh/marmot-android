@@ -4,21 +4,98 @@
 // (password) and the transport options the iOS client's node form exposes.
 
 import 'dart:convert';
+import 'dart:io';
 
 /// How destinations are sorted onto the direct path or the tunnel.
 enum SplitMode { rule, global }
 
+/// The transports a node may still name. The TCP channel of before 312
+/// (`tcp`, and `auto` which fell back to it) is gone: a stored or imported
+/// node that names either is read as `udp`, the same server over UDP.
+/// `faketcp`/`faketcp-auto` (UDP under TCP headers) survive an import, but
+/// the form no longer offers a transport choice at all.
 String _normTransport(String? v) {
   switch ((v ?? '').trim().toLowerCase()) {
-    case 'udp':
-      return 'udp';
-    case 'tcp':
-      return 'tcp';
-    case 'auto':
-      return 'auto';
+    case 'faketcp':
+      return 'faketcp';
+    case 'faketcp-auto':
+      return 'faketcp-auto';
     default:
-      return 'auto';
+      return 'udp';
   }
+}
+
+/// Whether [raw] named the old TCP channel, whose TLS look becomes the
+/// QUIC one when the node is read as UDP.
+bool _wasTcpChannel(String? raw) {
+  final v = (raw ?? '').trim().toLowerCase();
+  return v == 'tcp' || v == 'auto';
+}
+
+/// also= as the core takes it: further ways to the same server, by commas —
+/// a bare IP address or hostname (the server's own ports, the hop range
+/// included) or either with :PORT of what forwards to it (that one way
+/// only). A name is resolved before the tunnel is built, its last-known
+/// addresses kept for a reconnect. Returns the entries trimmed and
+/// rejoined, '' for none, or null where an entry is neither.
+String? normalizeAlso(String raw) {
+  final parts = raw
+      .split(',')
+      .map((e) => e.trim())
+      .where((e) => e.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) return '';
+  for (final part in parts) {
+    if (InternetAddress.tryParse(part) != null) continue;
+    if (isHostname(part)) continue;
+    // IP:PORT or name:PORT, the IPv6 form bracketed: [2001:db8::7]:16000.
+    final i = part.lastIndexOf(':');
+    final port = i > 0 ? int.tryParse(part.substring(i + 1)) : null;
+    var host = i > 0 ? part.substring(0, i) : '';
+    if (host.startsWith('[') && host.endsWith(']')) {
+      host = host.substring(1, host.length - 1);
+    }
+    if (port == null ||
+        port < 1 ||
+        port > 65535 ||
+        (InternetAddress.tryParse(host) == null && !isHostname(host))) {
+      return null;
+    }
+  }
+  return parts.join(',');
+}
+
+/// Whether [s] is a hostname (labels of letters, digits, hyphens).
+bool isHostname(String s) {
+  if (s.isEmpty || s.length > 253) return false;
+  return s.split('.').every(
+    (l) =>
+        l.isNotEmpty &&
+        l.length <= 63 &&
+        !l.startsWith('-') &&
+        !l.endsWith('-') &&
+        RegExp(r'^[A-Za-z0-9-]+$').hasMatch(l),
+  );
+}
+
+/// The host part of a host:port (or a bare host), unbracketed.
+String hostOf(String server) {
+  final i = server.lastIndexOf(':');
+  var host = i > 0 ? server.substring(0, i) : server;
+  if (host.startsWith('[') && host.endsWith(']')) {
+    host = host.substring(1, host.length - 1);
+  }
+  return host;
+}
+
+/// Whether a Chrome-look SNI names a site this network blocks by name
+/// (google / youtube / facebook and their subdomains). 312's look rests
+/// and comes back as a browser's connection does; where the name itself
+/// is dropped, the return stalls for minutes — the fleet's apple /
+/// timeout / gov.uk style names are not in this class.
+bool isBlockedLookSni(String sni) {
+  final labels = sni.trim().toLowerCase().split('.');
+  return labels.any((l) => l == 'google' || l == 'youtube' || l == 'facebook');
 }
 
 class NodeConfig {
@@ -30,13 +107,19 @@ class NodeConfig {
   final bool obfs; // 伪装协议 on
   final String obfsPrefix; // 'none' (QUIC) | 'tls'
   final int paths; // 多路径并发
-  final String transport; // udp | tcp | auto
+  final String transport; // udp (tcp/auto of before 312 read as udp) | faketcp | faketcp-auto
   final String hop; // 端口跳跃, e.g. "15000-15999"
   final int hopInterval; // 端口跳跃 interval in seconds
   final bool fec; // FEC on
   final String sni; // TLS 域名 (SNI), "" = none
-  final String look; // 握手伪装（Chrome）: '' 关 | 'quic'（UDP 上）| 'tls'（TCP 上）
+  final String look; // 握手伪装（Chrome）: '' 关 | 'quic'（UDP 上）| 'tls'（TCP 头下）
   final String via; // 中继链密钥, '' = 直连; 非空时 server 是链首中继, 出口是链尾
+  // 备用地址 (also=): further ways to the same server, by commas — a bare
+  // IP takes the server's own ports (hop range included), IP:PORT is that
+  // one way only. Direct nodes only: beside via it would name the relay,
+  // not the exit, so the core refuses the pair and neither link nor config
+  // carries it then.
+  final String also;
 
   const NodeConfig({
     required this.name,
@@ -47,13 +130,14 @@ class NodeConfig {
     this.obfs = true,
     this.obfsPrefix = 'none',
     this.paths = 4,
-    this.transport = 'auto',
+    this.transport = 'udp',
     this.hop = '',
     this.hopInterval = 30,
     this.fec = true,
     this.sni = '',
     this.look = '',
     this.via = '',
+    this.also = '',
   });
 
   /// The small tags under the name on the run page.
@@ -66,7 +150,32 @@ class NodeConfig {
     if (paths > 1) t.add('$paths 路并发');
     if (hop.isNotEmpty) t.add('端口 $hop');
     if (via.isNotEmpty) t.add('中继链');
+    if (alsoUsable) t.add('备用地址');
     return t;
+  }
+
+  /// Whether [also] can go to the core: well-formed, on a direct node,
+  /// over UDP (faketcp-auto begins on UDP and may keep it).
+  bool get alsoUsable =>
+      also.isNotEmpty &&
+      via.isEmpty &&
+      (transport == 'udp' || transport == 'faketcp-auto') &&
+      normalizeAlso(also) != null;
+
+  /// The also entries as host:port strings for probing: a bare address
+  /// takes the server's port.
+  List<String> get alsoProbeAddrs {
+    if (!alsoUsable) return const [];
+    final i = server.lastIndexOf(':');
+    final port = i > 0 ? server.substring(i + 1) : '15300';
+    return [
+      for (final e in normalizeAlso(also)!.split(','))
+        InternetAddress.tryParse(e) != null
+            ? (e.contains(':') ? '[$e]:$port' : '$e:$port')
+            : isHostname(e)
+            ? '$e:$port'
+            : e,
+    ];
   }
 
   /// The inclusive (low, high) port range of 端口跳跃, or null when it is
@@ -104,7 +213,10 @@ class NodeConfig {
 
     final q = u.queryParameters;
     final lookRaw = (q['look'] ?? '').toLowerCase();
-    final look = (lookRaw == 'quic' || lookRaw == 'tls') ? lookRaw : '';
+    var look = (lookRaw == 'quic' || lookRaw == 'tls') ? lookRaw : '';
+    if (look == 'tls' && _wasTcpChannel(q['transport'])) {
+      look = 'quic'; // the TCP channel's look, read over UDP
+    }
     final obfsRaw = (q['obfs'] ?? (look.isEmpty ? 'quic' : 'none'))
         .toLowerCase();
     String name;
@@ -134,6 +246,7 @@ class NodeConfig {
       look: look,
       tunAddr: (q['tun'] ?? q['tunAddr'] ?? '').trim(),
       via: (q['via'] ?? '').trim(),
+      also: normalizeAlso(q['also'] ?? '') ?? '',
     );
   }
 
@@ -150,13 +263,14 @@ class NodeConfig {
     } else {
       q['obfs'] = obfs ? (obfsPrefix == 'tls' ? 'tls' : 'quic') : 'none';
     }
-    if (transport != 'auto') q['transport'] = transport;
+    if (transport != 'udp') q['transport'] = transport;
     if (paths != 4) q['paths'] = '$paths';
     if (hop.isNotEmpty) q['hop'] = hop;
     if (sni.isNotEmpty) q['sni'] = sni;
     if (!fec) q['fec'] = 'false';
     if (tunAddr.isNotEmpty) q['tun'] = tunAddr;
     if (via.isNotEmpty) q['via'] = via;
+    if (alsoUsable) q['also'] = normalizeAlso(also)!;
     return Uri(
       scheme: 'tsubasa',
       userInfo: Uri.encodeComponent(password),
@@ -183,25 +297,32 @@ class NodeConfig {
     'sni': sni,
     'look': look,
     'via': via,
+    'also': also,
   };
 
-  factory NodeConfig.fromJson(Map<String, dynamic> j) => NodeConfig(
-    name: j['name'] as String? ?? '',
-    server: j['server'] as String? ?? '',
-    password: j['password'] as String? ?? '',
-    tunAddr: j['tunAddr'] as String? ?? '',
-    mtu: (j['mtu'] as num?)?.toInt() ?? 0,
-    obfs: j['obfs'] as bool? ?? true,
-    obfsPrefix: j['obfsPrefix'] as String? ?? 'none',
-    paths: (j['paths'] as num?)?.toInt() ?? 4,
-    transport: _normTransport(j['transport'] as String?),
-    hop: j['hop'] as String? ?? '',
-    hopInterval: (j['hopInterval'] as num?)?.toInt() ?? 30,
-    fec: j['fec'] as bool? ?? true,
-    sni: j['sni'] as String? ?? '',
-    look: j['look'] as String? ?? '',
-    via: j['via'] as String? ?? '',
-  );
+  factory NodeConfig.fromJson(Map<String, dynamic> j) {
+    final lookRaw = j['look'] as String? ?? '';
+    return NodeConfig(
+      name: j['name'] as String? ?? '',
+      server: j['server'] as String? ?? '',
+      password: j['password'] as String? ?? '',
+      tunAddr: j['tunAddr'] as String? ?? '',
+      mtu: (j['mtu'] as num?)?.toInt() ?? 0,
+      obfs: j['obfs'] as bool? ?? true,
+      obfsPrefix: j['obfsPrefix'] as String? ?? 'none',
+      paths: (j['paths'] as num?)?.toInt() ?? 4,
+      transport: _normTransport(j['transport'] as String?),
+      hop: j['hop'] as String? ?? '',
+      hopInterval: (j['hopInterval'] as num?)?.toInt() ?? 30,
+      fec: j['fec'] as bool? ?? true,
+      sni: j['sni'] as String? ?? '',
+      look: lookRaw == 'tls' && _wasTcpChannel(j['transport'] as String?)
+          ? 'quic'
+          : lookRaw,
+      via: j['via'] as String? ?? '',
+      also: normalizeAlso(j['also'] as String? ?? '') ?? '',
+    );
+  }
 
   NodeConfig copyWith({
     String? name,
@@ -219,6 +340,7 @@ class NodeConfig {
     String? sni,
     String? look,
     String? via,
+    String? also,
   }) => NodeConfig(
     name: name ?? this.name,
     server: server ?? this.server,
@@ -235,6 +357,7 @@ class NodeConfig {
     sni: sni ?? this.sni,
     look: look ?? this.look,
     via: via ?? this.via,
+    also: also ?? this.also,
   );
 }
 
@@ -718,9 +841,12 @@ class RuleList {
   const RuleList(this.file, this.title, this.verdict, this.count);
 }
 
-/// The lists in yamabiko's rules pack (dl.1122275.xyz/rules), newest first
-/// glance order: specific lists, then the broad tld-not-cn, direct, and
-/// reject last so a blocked name is blocked whatever else names it.
+/// The lists in the rules pack (abraced.com/rules, our mirror of
+/// yamabiko's pack), newest first glance order: specific lists, then the
+/// broad tld-not-cn, direct, and reject last so a blocked name is blocked
+/// whatever else names it. Each count is the size the list is expected to
+/// hold: a refresh refuses a list that has shrunk below half of it, so an
+/// upstream list published empty cannot replace the copy on the phone.
 const kRuleLists = <RuleList>[
   RuleList('gfw.txt', 'GFW 被墙域名', 'proxy', 4493),
   RuleList('proxy.txt', '代理常用域名', 'proxy', 26858),
@@ -728,7 +854,6 @@ const kRuleLists = <RuleList>[
   RuleList('google.txt', 'Google 服务', 'proxy', 112),
   RuleList('icloud.txt', 'iCloud', 'direct', 53),
   RuleList('private.txt', '内网域名', 'direct', 132),
-  RuleList('greatfire.txt', 'GreatFire 测试域名', 'proxy', 12),
   RuleList('tld-not-cn.txt', '非中国 TLD', 'proxy', 817),
   RuleList('direct.txt', '国内域名直连', 'direct', 108294),
   RuleList('reject.txt', '广告 / 追踪拦截', 'block', 216499),

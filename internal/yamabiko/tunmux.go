@@ -23,7 +23,7 @@ import (
 // its connections until they go quiet and is then retired (Retire); a packet
 // of a connection whose client has been retired goes to the active one.
 //
-// A client is built on a Port (relay.NewPacketClient, relay.NewStreamPacketClient), which
+// A client is built on a Port (relay.NewPacketClient), which
 // is its device: inactive, it reads nothing.
 //
 // More than one client may carry new connections at once: a placer (Place)

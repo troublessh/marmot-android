@@ -21,7 +21,6 @@ import (
 	"github.com/AFK-in-RL/tsubasa/conf"
 	"github.com/AFK-in-RL/tsubasa/netcfg"
 	"github.com/AFK-in-RL/tsubasa/relay"
-	"github.com/AFK-in-RL/tsubasa/streamconn"
 	"github.com/AFK-in-RL/yamabiko/internal/names"
 	"github.com/AFK-in-RL/yamabiko/internal/nat"
 	"github.com/AFK-in-RL/yamabiko/internal/netstack"
@@ -144,7 +143,7 @@ func parseRouteSplit(raw string) (string, error) {
 //
 // The configuration is the command's for the adapter mode, with these limits:
 // no socks-listen, no gateway, no rules by application ([apps], and address
-// rules that say smart or proxy); the transports are udp and tcp; control and
+// rules that say smart or proxy); the transport is udp; control and
 // metrics are not listened on (Tunnel.Control answers instead); and the
 // password comes from the text.
 func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt TunnelOptions, ready func(TunnelSettings, *Tunnel)) error {
@@ -165,10 +164,8 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	if err != nil {
 		return err
 	}
-	switch pre.tp {
-	case yamabikoTransportUDP, yamabikoTransportTCP, yamabikoTransportAutoTCP:
-	default:
-		return fmt.Errorf("transport = %q is not available where the adapter is the system's: udp, tcp or auto", pre.tp)
+	if pre.tp != yamabikoTransportUDP {
+		return fmt.Errorf("transport = %q is not available where the adapter is the system's: udp", pre.tp)
 	}
 	split, err := parseRouteSplit(doc.Str("route.split", ""))
 	if err != nil {
@@ -189,7 +186,7 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	defer stop()
 
 	if haveNode {
-		a, rerr := net.ResolveUDPAddr("udp", activeNodeBuild.Addr)
+		a, rerr := resolveServerAddr(ctx, activeNodeBuild.Addr)
 		if rerr != nil {
 			return fmt.Errorf("node %q address %q: %v", activeNode.Name, activeNodeBuild.Addr, rerr)
 		}
@@ -198,6 +195,13 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	servers := slices.Clone(addrs)
 	if haveNode {
 		servers = append(servers, resolveNodes(ctx, nodes, activeNode.Name)...)
+	} else {
+		// The exits' further ways are server addresses too: pinned
+		// outside like the exits themselves, v4 and v6 alike, or the
+		// tunnel would swallow its own paths.
+		for _, w := range cfg.Also {
+			servers = append(servers, net.UDPAddrFromAddrPort(w))
+		}
 	}
 
 	// The direct networks: the built-in list, the config's own, and the
@@ -349,64 +353,17 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 
 	clientCtx, stopFirst := context.WithCancel(ctx)
 	keepalive := doc.Dur("keepalive", 15*time.Second)
-	insecure := doc.Bool("tcp-insecure", false)
-	var tlsConf *tls.Config
-	if sni := strings.TrimSpace(doc.Str("tcp-sni", "")); sni != "" {
-		tlsConf = streamconn.ClientTLSConfig(sni, insecure)
-	}
-	mkUDP := func(p *tunPort) relay.Transport {
-		return relay.NewPacketClient(p, addrs, cfg, keepalive)
-	}
-	mkTCP := func(p *tunPort) relay.Transport {
-		return relay.NewStreamPacketClient(p, relay.StreamDialer(addrs[0].String(), tlsConf), cfg)
-	}
-	// transport = auto: UDP first, TCP/TLS when UDP does not answer; the
-	// watcher below then moves between them as the path says.
-	auto := pre.tp == yamabikoTransportAutoTCP && !haveNode
 	var client relay.Transport
-	started := false
-	switch {
-	case haveNode:
-		client = nodeClient(activeNodeBuild, addrs[0], port, insecure, keepalive)
+	if haveNode {
+		client = nodeClient(activeNodeBuild, addrs[0], port, keepalive)
 		exitNames = []string{activeNode.Name}
-		log.Printf("yamabiko: node %q via %s (tcp=%v obfs=%v)", activeNode.Name, activeNodeBuild.Addr, activeNodeBuild.UseTCP, activeNodeBuild.Cfg.Obfs)
-	case auto:
-		started = true
-		udp := mkUDP(port)
-		udpCtx, udpCancel := context.WithCancel(clientCtx)
-		defer udpCancel() // ends with the tunnel; a success keeps it running
-		udpDone := make(chan error, 1)
-		go func() { udpDone <- udp.Start(udpCtx) }()
-		select {
-		case err := <-udpDone:
-			if err != nil {
-				udpCancel()
-				stopFirst()
-				return err
-			}
-			client = udp
-			log.Printf("yamabiko: transport=auto -> UDP up -> %s", addrs[0])
-		case <-time.After(autoUDPTimeout):
-			udpCancel()
-			<-udpDone
-			tcp := mkTCP(port)
-			if err := tcp.Start(clientCtx); err != nil {
-				stopFirst()
-				return fmt.Errorf("transport=auto: UDP timed out and TCP/TLS: %v", err)
-			}
-			client = tcp
-			log.Printf("yamabiko: transport=auto -> UDP timed out, using TCP/TLS (tls=%v) -> %s", tlsConf != nil, addrs[0])
-		}
-	case pre.tp == yamabikoTransportTCP:
-		client = mkTCP(port)
-	default:
-		client = mkUDP(port)
+		log.Printf("yamabiko: node %q via %s (transport=%s obfs=%v)", activeNode.Name, activeNodeBuild.Addr, activeNode.Transport, activeNodeBuild.Cfg.Obfs)
+	} else {
+		client = relay.NewPacketClient(port, addrs, cfg, keepalive)
 	}
-	if !started {
-		if err := client.Start(clientCtx); err != nil {
-			stopFirst()
-			return err
-		}
+	if err := client.Start(clientCtx); err != nil {
+		stopFirst()
+		return err
 	}
 	live := newMovingTunnel(ctx, mux, client, port, stopFirst, movingParts{
 		doc: doc, cfg: cfg, nodes: nodes, haveNode: haveNode, active: exitNames[0],
@@ -414,9 +371,6 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 		hosts: func() *netcfg.HostRoutes { return nil }, systemAdapter: true,
 	})
 	streams.setOpener(live)
-	if auto {
-		go autoTransport(ctx, autoParts{live: live, udp: mkUDP, tcp: mkTCP})
-	}
 	if len(lanes) > 0 || desk != nil || opt.AppLane != nil { // without lanes, a list may still name networks to refuse
 		_, routing, _ := laneRoutingOf(doc, desk) // validated by prepare
 		routing.setAppLane(opt.AppLane)
@@ -455,9 +409,25 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	for _, a := range dnsOrNone(doc) {
 		settings.DNS = append(settings.DNS, a.String())
 	}
+	// Every server address — the main one, each node's, and every
+	// further way (also=), a relay chain's first hop included (a via
+	// node has no also: its server is the relay) — is kept outside the
+	// adapter as a host route: /32 for IPv4, /128 for IPv6.
+	seenOutside := map[string]bool{}
 	for _, a := range servers {
-		if ip, ok := netip.AddrFromSlice(a.IP.To4()); ok {
-			settings.Outside = append(settings.Outside, netip.PrefixFrom(ip, 32).String())
+		ip, ok := netip.AddrFromSlice(a.IP)
+		if !ok {
+			continue
+		}
+		ip = ip.Unmap()
+		bits := 128
+		if ip.Is4() {
+			bits = 32
+		}
+		p := netip.PrefixFrom(ip, bits).String()
+		if !seenOutside[p] {
+			seenOutside[p] = true
+			settings.Outside = append(settings.Outside, p)
 		}
 	}
 	if split == splitSystem {

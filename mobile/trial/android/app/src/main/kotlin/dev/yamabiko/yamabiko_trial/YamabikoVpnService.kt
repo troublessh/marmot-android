@@ -9,7 +9,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
+import android.net.IpPrefix
 import android.net.VpnService
+import android.os.Build
+import java.net.InetAddress
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
@@ -206,6 +209,30 @@ class YamabikoVpnService : VpnService() {
             }
             settings.optJSONArray("dns")?.let { a ->
                 for (i in 0 until a.length()) b.addDnsServer(a.getString(i))
+            }
+            // The core's outside list: every server address — the main
+            // one, each node's, and every further way (also=), a relay
+            // chain's first hop included — as a host route (/32, /128),
+            // kept out of the adapter so the tunnel never swallows its
+            // own paths. The app itself is disallowed below as well;
+            // this pins the addresses for everything else. excludeRoute
+            // needs API 33; older systems rely on the disallowed app.
+            if (Build.VERSION.SDK_INT >= 33) {
+                settings.optJSONArray("outside")?.let { a ->
+                    for (i in 0 until a.length()) {
+                        try {
+                            val parts = a.getString(i).split("/")
+                            b.excludeRoute(
+                                IpPrefix(
+                                    InetAddress.getByName(parts[0]),
+                                    parts[1].toInt(),
+                                ),
+                            )
+                        } catch (t: Throwable) {
+                            Log.w(TAG, "excludeRoute ${a.optString(i)}", t)
+                        }
+                    }
+                }
             }
             // Per-app routing. In "allow" mode only the listed packages enter
             // the tunnel (this app is not one of them, so it stays direct);

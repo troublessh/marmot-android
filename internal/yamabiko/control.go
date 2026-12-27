@@ -5,7 +5,6 @@ package yamabiko
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,7 +24,6 @@ import (
 	"github.com/AFK-in-RL/tsubasa/link"
 	"github.com/AFK-in-RL/tsubasa/metrics"
 	"github.com/AFK-in-RL/tsubasa/relay"
-	"github.com/AFK-in-RL/tsubasa/streamconn"
 	"github.com/AFK-in-RL/tsubasa/version"
 	"github.com/AFK-in-RL/yamabiko/internal/appengine"
 	"github.com/AFK-in-RL/yamabiko/internal/names"
@@ -713,7 +711,6 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 		var wg sync.WaitGroup
 		workers := min(len(targets), 16)
 		globalPassword := configPassword(d)
-		insecureTLS := d.Bool("tcp-insecure", false)
 		for range workers {
 			wg.Add(1)
 			go func() {
@@ -734,13 +731,29 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 					if n.Look != "" { // the node takes sessions from the look's handshake alone
 						pcfg.Look, pcfg.LookName, pcfg.Obfs = n.Look, n.SNI, false
 					}
-					var tlsConf *tls.Config
-					if n.Transport == yamabikoTransportTCP && n.SNI != "" && n.Look == "" {
-						tlsConf = streamconn.ClientTLSConfig(n.SNI, insecureTLS)
+					// The server's own address first, then its further
+					// ways (also=): a node whose main address is down
+					// but whose other way answers is up, and the figure
+					// is that way's. A bare also address takes the
+					// server's port.
+					addrs := []string{n.Server}
+					if _, port, err := net.SplitHostPort(n.Server); err == nil {
+						for _, w := range resolvedWays(n) {
+							p := w.Port()
+							if p == 0 {
+								if pn, err := strconv.Atoi(port); err == nil {
+									p = uint16(pn)
+								}
+							}
+							addrs = append(addrs, net.JoinHostPort(w.Addr().String(), strconv.Itoa(int(p))))
+						}
 					}
-					if rtt, err := relay.Probe(ctx, n.Server, pcfg, n.Transport, tlsConf); err == nil {
-						out[job.i].RTTms = rtt.Milliseconds()
-						out[job.i].OK = true
+					for _, addr := range addrs {
+						if rtt, err := relay.Probe(ctx, addr, pcfg); err == nil {
+							out[job.i].RTTms = rtt.Milliseconds()
+							out[job.i].OK = true
+							break
+						}
 					}
 				}
 			}()

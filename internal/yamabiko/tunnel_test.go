@@ -237,8 +237,12 @@ auto = false
 	if s.Address != "10.9.0.2" || s.Prefix != 24 || s.MTU != 1380 || !slices.Equal(s.DNS, []string{"198.51.100.53"}) || !s.IPv6 {
 		t.Fatalf("what the adapter is to be given: %+v", s)
 	}
-	if !slices.Equal(s.Outside, []string{"127.0.0.1/32", "203.0.113.0/24"}) {
-		t.Fatalf("the networks to keep outside the adapter: %v, want the exit and the direct network", s.Outside)
+	// The exit and the direct network, and the private networks, which
+	// always stay outside (privatedirect.go).
+	for _, want := range []string{"127.0.0.1/32", "203.0.113.0/24", "192.168.0.0/16", "172.16.0.0/12"} {
+		if !slices.Contains(s.Outside, want) {
+			t.Fatalf("the networks to keep outside the adapter: %v, want %s among them", s.Outside, want)
+		}
 	}
 	if got := r.phone.fetch(t, siteAt); got != page {
 		t.Fatalf("the page through the tunnel: %d bytes, want %d", len(got), len(page))
@@ -319,7 +323,7 @@ func TestRunTunnelRefusesWhatItCannotDo(t *testing.T) {
 	const head = "exits = [\"a=192.0.2.1:9000\"]\npassword = \"x\"\ntun-addr = \"10.9.0.2/24\"\n"
 	for _, bad := range []struct{ name, text, want string }{
 		{"the proxy mode", head + "socks-listen = \"127.0.0.1:39999\"\n", "socks-listen"},
-		{"a transport under TCP headers", head + "transport = \"faketcp\"\n", "udp, tcp or auto"},
+		{"a transport under TCP headers", head + "transport = \"faketcp\"\n", "udp"},
 		{"rules by application", head + "[apps]\nenabled = true\ndirect = [\"a.exe\"]\n", "[apps]"},
 		{"an address rule for an application's group", head + "[route]\nrules = [\"cidr,8.8.8.0/24,smart\"]\n", "direct or names a lane"},
 		{"a split that is neither", head + "[route]\nsplit = \"both\"\n", "route.split"},

@@ -4,7 +4,6 @@ package yamabiko
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"log"
 	"net"
@@ -14,7 +13,6 @@ import (
 	"github.com/AFK-in-RL/tsubasa/conf"
 	"github.com/AFK-in-RL/tsubasa/metrics"
 	"github.com/AFK-in-RL/tsubasa/relay"
-	"github.com/AFK-in-RL/tsubasa/streamconn"
 	"github.com/AFK-in-RL/yamabiko/internal/netstack"
 	"github.com/AFK-in-RL/yamabiko/internal/socks"
 )
@@ -118,55 +116,14 @@ func runSocksMode(parent context.Context, doc *conf.Doc, cfg relay.Config, addrs
 	go ns.Run(ctx)
 	app := &originatorApp{ns: ns, q: q}
 
-	var client relay.Transport
-	started := false
 	tp, err := parseYamabikoTransport(doc.Str("transport", "udp"))
 	if err != nil {
 		return err
 	}
 	cfg.Transport = relayTransportForYamabiko(tp)
-	if tp == yamabikoTransportTCP {
-		var tlsConf *tls.Config
-		if sni := strings.TrimSpace(doc.Str("tcp-sni", "")); sni != "" {
-			tlsConf = streamconn.ClientTLSConfig(sni, doc.Bool("tcp-insecure", false))
-		}
-		client = relay.NewStreamPacketClient(app, relay.StreamDialer(addrs[0].String(), tlsConf), cfg)
-	} else if tp == yamabikoTransportAutoTCP {
-		udpCtx, udpCancel := context.WithCancel(ctx)
-		defer udpCancel()
-		udpCli := relay.NewPacketClient(app, addrs, cfg, doc.Dur("keepalive", 15*time.Second))
-		udpDone := make(chan error, 1)
-		go func() { udpDone <- udpCli.Start(udpCtx) }()
-		select {
-		case err := <-udpDone:
-			if err != nil {
-				return err
-			}
-			client = udpCli
-			log.Printf("yamabiko: socks transport=auto -> UDP established (%s)", addrs[0])
-		case <-time.After(8 * time.Second):
-			udpCancel()
-			<-udpDone
-			udpCli.Wait()
-			var tlsConf *tls.Config
-			if sni := strings.TrimSpace(doc.Str("tcp-sni", "")); sni != "" {
-				tlsConf = streamconn.ClientTLSConfig(sni, doc.Bool("tcp-insecure", false))
-			}
-			sc := relay.NewStreamPacketClient(app, relay.StreamDialer(addrs[0].String(), tlsConf), cfg)
-			if err := sc.Start(ctx); err != nil {
-				return err
-			}
-			client = sc
-			log.Printf("yamabiko: socks transport=auto -> UDP timed out, using TCP (tls=%v) -> %s", tlsConf != nil, addrs[0])
-		}
-		started = true
-	} else {
-		client = relay.NewPacketClient(app, addrs, cfg, doc.Dur("keepalive", 15*time.Second))
-	}
-	if !started {
-		if err := client.Start(ctx); err != nil {
-			return err
-		}
+	var client relay.Transport = relay.NewPacketClient(app, addrs, cfg, doc.Dur("keepalive", 15*time.Second))
+	if err := client.Start(ctx); err != nil {
+		return err
 	}
 
 	ln, err := net.Listen("tcp", socksAddr)

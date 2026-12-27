@@ -28,7 +28,7 @@ func TestNodesFromDocAndPick(t *testing.T) {
 	if len(nodes) != 2 || nodes[0].Name != "Tokyo" || nodes[1].Name != "Osaka" {
 		t.Fatalf("nodes = %+v", nodes)
 	}
-	if nodes[0].Transport != "tcp" || nodes[0].SNI != "www.x.com" || !nodes[0].Obfs {
+	if nodes[0].Transport != "udp" || nodes[0].SNI != "" || !nodes[0].Obfs { // transport=tcp of before 312 reads as udp
 		t.Errorf("Tokyo parsed wrong: %+v", nodes[0])
 	}
 
@@ -77,12 +77,12 @@ func TestApplyNode(t *testing.T) {
 	base := relay.Config{MaxWire: 1452, FEC: relay.FECConfig{Enabled: true}}
 	global := crypto.DerivePSK("global password, sufficiently long for test")
 
-	// Node with its own password + TCP + TLS.
+	// Node with its own password and TLS obfuscation.
 	a := applyNode(base, subscribe.Node{
-		Name: "A", Server: "a:443", Password: "nodepw", Transport: "tcp",
-		Obfs: true, ObfsPrefix: "tls", SNI: "x.com",
+		Name: "A", Server: "a:443", Password: "nodepw", Transport: "udp",
+		Obfs: true, ObfsPrefix: "tls",
 	}, global)
-	if a.Addr != "a:443" || !a.UseTCP || a.SNI != "x.com" {
+	if a.Addr != "a:443" {
 		t.Errorf("A build = %+v", a)
 	}
 	if !a.Cfg.Obfs || a.Cfg.ObfsPrefix != "tls" {
@@ -99,9 +99,9 @@ func TestApplyNode(t *testing.T) {
 	}
 
 	// Node without a password -> global PSK; UDP; no obfs.
-	b := applyNode(base, subscribe.Node{Name: "B", Server: "b:15300", Transport: "udp"}, global)
-	if b.UseTCP {
-		t.Error("B should be UDP")
+	b := applyNode(base, subscribe.Node{Name: "B", Server: "b:15300", Transport: "udp", Also: "2001:db8::7"}, global)
+	if len(b.Cfg.Also) != 1 || b.Cfg.Also[0].String() != "[2001:db8::7]:0" {
+		t.Errorf("B also = %v, want the node's further way in the relay config", b.Cfg.Also)
 	}
 	if !bytes.Equal(b.Cfg.PSK, global) {
 		t.Error("B (no password) should use the global PSK")
@@ -112,9 +112,6 @@ func TestApplyNode(t *testing.T) {
 
 	// fake-TCP nodes use the datagram client with a fake-TCP relay transport.
 	c := applyNode(base, subscribe.Node{Name: "C", Server: "c:15300", Transport: "faketcp-auto"}, global)
-	if c.UseTCP {
-		t.Error("C should not use the TCP stream client")
-	}
 	if c.Cfg.Transport != "auto" {
 		t.Fatalf("C relay transport = %q, want auto", c.Cfg.Transport)
 	}
@@ -124,17 +121,25 @@ func TestApplyNode(t *testing.T) {
 	withObfs := base
 	withObfs.Obfs, withObfs.ObfsPrefix = true, "tls"
 	d := applyNode(withObfs, subscribe.Node{Name: "D", Server: "d:443", Transport: "udp", Look: "quic", SNI: "www.example.org"}, global)
-	if d.Cfg.Look != "quic" || d.Cfg.LookName != "www.example.org" || d.Cfg.Obfs || d.UseTCP {
-		t.Fatalf("D: look %q, name %q, obfs %v, tcp %v", d.Cfg.Look, d.Cfg.LookName, d.Cfg.Obfs, d.UseTCP)
+	if d.Cfg.Look != "quic" || d.Cfg.LookName != "www.example.org" || d.Cfg.Obfs {
+		t.Fatalf("D: look %q, name %q, obfs %v", d.Cfg.Look, d.Cfg.LookName, d.Cfg.Obfs)
 	}
 	if err := d.Cfg.Validate(); err != nil { // the node's key is the global one, and with it the configuration stands
 		t.Fatalf("D's configuration: %v", err)
 	}
-	// Over TCP the look is the TLS one, and the node's sni is the look's name:
-	// no TLS of the client's own is wrapped round the stream.
-	f := applyNode(base, subscribe.Node{Name: "F", Server: "f:443", Transport: "tcp", Look: "tls", SNI: "www.example.org"}, global)
-	if f.Cfg.Look != "tls" || f.Cfg.LookName != "www.example.org" || !f.UseTCP || f.SNI != "" {
-		t.Fatalf("F: look %q, name %q, tcp %v, a TLS name of its own %q", f.Cfg.Look, f.Cfg.LookName, f.UseTCP, f.SNI)
+	// Under TCP headers the look is the TLS one, and the node's sni is the
+	// look's name.
+	f := applyNode(base, subscribe.Node{Name: "F", Server: "f:443", Transport: "faketcp", Look: "tls", SNI: "www.example.org"}, global)
+	if f.Cfg.Look != "tls" || f.Cfg.LookName != "www.example.org" || f.Cfg.Transport != "faketcp" {
+		t.Fatalf("F: look %q, name %q, transport %q", f.Cfg.Look, f.Cfg.LookName, f.Cfg.Transport)
+	}
+	// A top-level also is the exits': a node without one of its own (a via
+	// node above all) must not inherit it.
+	withAlso := base
+	withAlso.Also = subscribe.Node{Also: "192.0.2.8"}.Ways()
+	g := applyNode(withAlso, subscribe.Node{Name: "G", Server: "g:15300", Transport: "udp", Via: "chain"}, global)
+	if len(g.Cfg.Also) != 0 {
+		t.Fatalf("G also = %v, want none: the config's also is not a node's", g.Cfg.Also)
 	}
 	// The look is the node's own: under a config whose exits have it, a node
 	// without it has none.

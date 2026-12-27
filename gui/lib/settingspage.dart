@@ -28,8 +28,11 @@ class Pair {
 Pair? addressRule(String line) {
   final parts = line.split(',');
   if (parts.length != 3) return null;
-  if (!const {'cidr', 'ip-cidr', 'ip'}
-      .contains(parts[0].trim().toLowerCase())) {
+  if (!const {
+    'cidr',
+    'ip-cidr',
+    'ip',
+  }.contains(parts[0].trim().toLowerCase())) {
     return null;
   }
   return Pair(parts[1].trim(), parts[2].trim().toLowerCase());
@@ -39,12 +42,13 @@ Pair? addressRule(String line) {
 /// and so is the program's own way of writing one, "1h0m0s" for (1, "h").
 /// Null for one that takes two units ("1h30m"), which is then shown as it is.
 (String number, String unit)? durationParts(String written) {
-  final m =
-      RegExp(r'^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$').firstMatch(written.trim());
+  final m = RegExp(r'^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$')
+      .firstMatch(written.trim());
   if (m == null || written.trim().isEmpty) return null;
   final parts = [
     for (final (i, unit) in const [(1, 'h'), (2, 'm'), (3, 's')])
-      if (m.group(i) != null && int.parse(m.group(i)!) != 0) (m.group(i)!, unit)
+      if (m.group(i) != null && int.parse(m.group(i)!) != 0)
+        (m.group(i)!, unit),
   ];
   if (parts.length > 1) return null;
   return parts.isEmpty ? ('0', 's') : parts.single;
@@ -90,8 +94,17 @@ String? nodeProblem(Map<String, dynamic> n) {
   if (look == 'quic' && !const {'udp', 'faketcp-auto'}.contains(transport)) {
     return tr('The QUIC look goes over UDP.');
   }
-  if (look == 'tls' && !const {'tcp', 'faketcp'}.contains(transport)) {
-    return tr('The TLS look goes over TCP or fake-TCP.');
+  if (look == 'tls' && transport != 'faketcp') {
+    return tr('The TLS look goes under TCP headers.');
+  }
+  final also = '${n['also'] ?? ''}'.trim();
+  if (also.isNotEmpty &&
+      ('${n['via'] ?? ''}'.isNotEmpty ||
+          !const {'udp', 'faketcp-auto'}.contains(transport))) {
+    return tr(
+      'Further ways (also) go over UDP to the server itself, '
+      'not beside a relay chain.',
+    );
   }
   return null;
 }
@@ -156,9 +169,9 @@ class _SettingsViewState extends State<SettingsView> {
   }
 
   void _tell(String note, {required bool ok}) => setState(() {
-        _note = note;
-        _noteOk = ok;
-      });
+    _note = note;
+    _noteOk = ok;
+  });
 
   List<String> _strs(Object? v) =>
       ((v as List?) ?? const []).map((e) => '$e').toList();
@@ -183,30 +196,30 @@ class _SettingsViewState extends State<SettingsView> {
           () {
             final (name, address) = exitParts(e);
             return address.isEmpty ? Pair('', name) : Pair(name, address);
-          }()
+          }(),
       ];
       final specs = f['node_specs'];
       _nodesAsFields = specs is List;
       _nodes = [
         if (specs is List)
-          for (final n in specs) Map<String, dynamic>.from(n as Map)
+          for (final n in specs) Map<String, dynamic>.from(n as Map),
       ];
       _links = _nodesAsFields ? [] : _strs(f['nodes']);
       _lanes = [
         for (final e in ((f['lanes'] as Map?) ?? const {}).entries)
-          Pair('${e.key}', '${e.value}')
+          Pair('${e.key}', '${e.value}'),
       ];
       _addrRules = [
         for (final l in _strs(f['route_rules']))
-          if (addressRule(l) case final r?) r
+          if (addressRule(l) case final r?) r,
       ];
       final dns = _strs(f['dns']);
       final usual = _strs(_defaults['dns']);
       _dnsMode = dns.isEmpty
           ? (f['dns'] == null ? 'default' : 'system')
           : (usual.isNotEmpty && dns.join(',') == usual.join(',')
-              ? 'default'
-              : 'own');
+                ? 'default'
+                : 'own');
       _dnsOwn = _dnsMode == 'own' ? dns : [];
       final (mode, lo, hi) = windowParts('${f['window'] ?? 'auto'}');
       _windowMode = mode;
@@ -241,19 +254,23 @@ class _SettingsViewState extends State<SettingsView> {
     final out = Map<String, dynamic>.from(_f)..remove('defaults');
     if (_notNumbers.isNotEmpty) {
       final key = _notNumbers.keys.first;
-      throw _Problem(_sectionOf(key),
-          tr('{what} takes a whole number.', {'what': _notNumbers[key]}));
+      throw _Problem(
+        _sectionOf(key),
+        tr('{what} takes a whole number.', {'what': _notNumbers[key]}),
+      );
     }
     out['exits'] = [
       for (final e in _exits)
         if (e.a.trim().isNotEmpty || e.b.trim().isNotEmpty)
           () {
             if (e.a.trim().isEmpty || e.b.trim().isEmpty) {
-              throw _Problem(SettingsSection.servers,
-                  tr('An exit needs a name and an address.'));
+              throw _Problem(
+                SettingsSection.servers,
+                tr('An exit needs a name and an address.'),
+              );
             }
             return '${e.a.trim()}=${e.b.trim()}';
-          }()
+          }(),
     ];
     if (_nodesAsFields) {
       for (final n in _nodes) {
@@ -265,7 +282,7 @@ class _SettingsViewState extends State<SettingsView> {
     }
     out['nodes'] = [
       for (final l in _links)
-        if (l.trim().isNotEmpty) l.trim()
+        if (l.trim().isNotEmpty) l.trim(),
     ];
     if (_password.isNotEmpty) {
       out['password'] = _password;
@@ -280,7 +297,9 @@ class _SettingsViewState extends State<SettingsView> {
       if (l.a.trim().isEmpty && l.b.trim().isEmpty) continue;
       if (l.a.trim().isEmpty || l.b.trim().isEmpty) {
         throw _Problem(
-            SettingsSection.routing, tr('A lane needs a name and a server.'));
+          SettingsSection.routing,
+          tr('A lane needs a name and a server.'),
+        );
       }
       lanes[l.a.trim()] = l.b.trim();
     }
@@ -301,15 +320,21 @@ class _SettingsViewState extends State<SettingsView> {
       _ => null,
     };
     if (_dnsMode == 'own' && _dnsOwn.isEmpty) {
-      throw _Problem(SettingsSection.routing,
-          tr('Name the resolvers the adapter is to have, or choose the usual ones.'));
+      throw _Problem(
+        SettingsSection.routing,
+        tr(
+          'Name the resolvers the adapter is to have, or choose the usual ones.',
+        ),
+      );
     }
     if (_windowMode == 'range') {
       final lo = int.tryParse(_windowLo.trim()),
           hi = int.tryParse(_windowHi.trim());
       if (lo == null || hi == null || lo > hi) {
-        throw _Problem(SettingsSection.wire,
-            tr('The sizes dropped are two numbers, the smaller first.'));
+        throw _Problem(
+          SettingsSection.wire,
+          tr('The sizes dropped are two numbers, the smaller first.'),
+        );
       }
       out['window'] = '$lo-$hi';
     } else {
@@ -321,8 +346,10 @@ class _SettingsViewState extends State<SettingsView> {
       } else {
         final pct = double.tryParse(_fecTarget.trim());
         if (pct == null || pct <= 0 || pct >= 100) {
-          throw _Problem(SettingsSection.repair,
-              tr('The loss to be left is a percentage, such as 0.1.'));
+          throw _Problem(
+            SettingsSection.repair,
+            tr('The loss to be left is a percentage, such as 0.1.'),
+          );
         }
         out['fec_target'] = pct / 100;
       }
@@ -331,10 +358,10 @@ class _SettingsViewState extends State<SettingsView> {
   }
 
   SettingsSection _sectionOf(String key) => switch (key) {
-        'tun_mtu' => SettingsSection.mode,
-        'fec_gen' || 'fec_min' => SettingsSection.repair,
-        _ => SettingsSection.wire,
-      };
+    'tun_mtu' => SettingsSection.mode,
+    'fec_gen' || 'fec_min' => SettingsSection.repair,
+    _ => SettingsSection.wire,
+  };
 
   Future<void> _save() async {
     final Map<String, dynamic> out;
@@ -358,8 +385,10 @@ class _SettingsViewState extends State<SettingsView> {
     await _write(() => widget.api.saveRaw(_raw.text));
   }
 
-  Future<void> _write(Future<String> Function() send,
-      {bool reload = false}) async {
+  Future<void> _write(
+    Future<String> Function() send, {
+    bool reload = false,
+  }) async {
     setState(() => _saving = true);
     try {
       final note = await send();
@@ -409,41 +438,53 @@ class _SettingsViewState extends State<SettingsView> {
         content: SizedBox(
           width: 460,
           child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  key: const ValueKey('sub-url'),
-                  controller: ctrl,
-                  autofocus: known.isEmpty,
-                  decoration: InputDecoration(
-                      labelText: tr('Address'),
-                      hintText: tr('https://… a list of tsubasa:// nodes')),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                key: const ValueKey('sub-url'),
+                controller: ctrl,
+                autofocus: known.isEmpty,
+                decoration: InputDecoration(
+                  labelText: tr('Address'),
+                  hintText: tr('https://… a list of tsubasa:// nodes'),
                 ),
-                const SizedBox(height: 12),
-                if (known.isNotEmpty)
-                  Text(
-                      count == 1
-                          ? tr('1 node from it, last fetched {when}',
-                              {'when': updated})
-                          : tr('{n} nodes from it, last fetched {when}',
-                              {'n': count, 'when': updated}),
-                      key: const ValueKey('sub-state'),
-                      style: TextStyle(fontSize: 13, color: c.ink)),
-                const SizedBox(height: 6),
+              ),
+              const SizedBox(height: 12),
+              if (known.isNotEmpty)
                 Text(
-                    tr('Fetching replaces the nodes this subscription gave '
-                        'before with the ones it gives now. Nodes added by hand '
-                        'stay.'),
-                    style: TextStyle(fontSize: 12, color: c.inkSoft)),
-              ]),
+                  count == 1
+                      ? tr('1 node from it, last fetched {when}', {
+                          'when': updated,
+                        })
+                      : tr('{n} nodes from it, last fetched {when}', {
+                          'n': count,
+                          'when': updated,
+                        }),
+                  key: const ValueKey('sub-state'),
+                  style: TextStyle(fontSize: 13, color: c.ink),
+                ),
+              const SizedBox(height: 6),
+              Text(
+                tr(
+                  'Fetching replaces the nodes this subscription gave '
+                  'before with the ones it gives now. Nodes added by hand '
+                  'stay.',
+                ),
+                style: TextStyle(fontSize: 12, color: c.inkSoft),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+            onPressed: () => Navigator.pop(c),
+            child: Text(tr('Cancel')),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(c, ctrl.text.trim()),
-              child: Text(known.isEmpty ? tr('Fetch') : tr('Update'))),
+            onPressed: () => Navigator.pop(c, ctrl.text.trim()),
+            child: Text(known.isEmpty ? tr('Fetch') : tr('Update')),
+          ),
         ],
       ),
     );
@@ -460,8 +501,9 @@ class _SettingsViewState extends State<SettingsView> {
     } catch (e) {
       if (mounted) {
         _tell(
-            tr('the subscription could not be fetched: {error}', {'error': e}),
-            ok: false);
+          tr('the subscription could not be fetched: {error}', {'error': e}),
+          ok: false,
+        );
       }
     }
   }
@@ -487,19 +529,23 @@ class _SettingsViewState extends State<SettingsView> {
                       return ListTile(
                         dense: true,
                         leading: ServiceMark(
-                            ok ? Service.normal : Service.suspended,
-                            size: 20),
+                          ok ? Service.normal : Service.suspended,
+                          size: 20,
+                        ),
                         title: Text('${n['name'] ?? n['server']}'),
                         trailing: Text(
-                            ok ? '${n['rtt_ms']} ms' : tr('no answer'),
-                            style: const TextStyle(fontSize: 12)),
+                          ok ? '${n['rtt_ms']} ms' : tr('no answer'),
+                          style: const TextStyle(fontSize: 12),
+                        ),
                       );
                     }).toList(),
                   ),
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(c), child: Text(tr('Close'))),
+              onPressed: () => Navigator.pop(c),
+              child: Text(tr('Close')),
+            ),
           ],
         ),
       );
@@ -515,111 +561,138 @@ class _SettingsViewState extends State<SettingsView> {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 18, 28, 16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          SegmentedButton<bool>(
-            segments: [
-              ButtonSegment(
-                  value: false,
-                  label: Text(tr('Form')),
-                  icon: const Icon(Icons.tune)),
-              ButtonSegment(
-                  value: true,
-                  label: Text(tr('Raw TOML')),
-                  icon: const Icon(Icons.code)),
-            ],
-            selected: {_rawMode},
-            onSelectionChanged: (_saving || _rawLoading)
-                ? null
-                : (s) {
-                    final raw = s.first;
-                    if (raw) {
-                      _enterRaw();
-                    } else {
-                      setState(() => _rawMode = false);
-                      _load(); // raw edits may have changed the persisted config
-                    }
-                  },
-          ),
-          const Spacer(),
-          if (!_rawMode)
-            MediaQuery.sizeOf(context).width < 700
-                ? IconButton(
-                    tooltip: tr('Reload'),
-                    onPressed: (_loading || _saving) ? null : _load,
-                    icon: const Icon(Icons.refresh, size: 20))
-                : TextButton.icon(
-                    onPressed: (_loading || _saving) ? null : _load,
-                    icon: const Icon(Icons.refresh, size: 18),
-                    label: Text(tr('Reload'))),
-          const SizedBox(width: 8),
-          FilledButton.icon(
-            // A form that was never read has nothing to send: saved, it
-            // would write a file of its blanks over the real one.
-            onPressed:
-                (_loading || _saving || (_rawMode ? !_rawLoaded : _loads == 0))
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              SegmentedButton<bool>(
+                segments: [
+                  ButtonSegment(
+                    value: false,
+                    label: Text(tr('Form')),
+                    icon: const Icon(Icons.tune),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    label: Text(tr('Raw TOML')),
+                    icon: const Icon(Icons.code),
+                  ),
+                ],
+                selected: {_rawMode},
+                onSelectionChanged: (_saving || _rawLoading)
+                    ? null
+                    : (s) {
+                        final raw = s.first;
+                        if (raw) {
+                          _enterRaw();
+                        } else {
+                          setState(() => _rawMode = false);
+                          _load(); // raw edits may have changed the persisted config
+                        }
+                      },
+              ),
+              const Spacer(),
+              if (!_rawMode)
+                MediaQuery.sizeOf(context).width < 700
+                    ? IconButton(
+                        tooltip: tr('Reload'),
+                        onPressed: (_loading || _saving) ? null : _load,
+                        icon: const Icon(Icons.refresh, size: 20),
+                      )
+                    : TextButton.icon(
+                        onPressed: (_loading || _saving) ? null : _load,
+                        icon: const Icon(Icons.refresh, size: 18),
+                        label: Text(tr('Reload')),
+                      ),
+              const SizedBox(width: 8),
+              FilledButton.icon(
+                // A form that was never read has nothing to send: saved, it
+                // would write a file of its blanks over the real one.
+                onPressed:
+                    (_loading ||
+                        _saving ||
+                        (_rawMode ? !_rawLoaded : _loads == 0))
                     ? null
                     : (_rawMode ? _saveRaw : _save),
-            icon: _saving
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.save, size: 18),
-            label: Text(tr('Save')),
+                icon: _saving
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.save, size: 18),
+                label: Text(tr('Save')),
+              ),
+            ],
           ),
-        ]),
-        const SizedBox(height: 12),
-        Expanded(child: _rawMode ? _rawEditor() : _form()),
-        if (_note != null) ...[
-          const SizedBox(height: 10),
-          Row(children: [
-            Icon(_noteOk ? Icons.check_circle : Icons.error,
-                size: 16, color: _noteOk ? context.running : context.stopped),
-            const SizedBox(width: 6),
-            Expanded(
-                child: Text(_note!,
+          const SizedBox(height: 12),
+          Expanded(child: _rawMode ? _rawEditor() : _form()),
+          if (_note != null) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Icon(
+                  _noteOk ? Icons.check_circle : Icons.error,
+                  size: 16,
+                  color: _noteOk ? context.running : context.stopped,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    _note!,
                     key: const ValueKey('settings-note'),
                     style: TextStyle(
-                        fontSize: 12,
-                        color: _noteOk ? context.inkSoft : context.stopped))),
-          ]),
+                      fontSize: 12,
+                      color: _noteOk ? context.inkSoft : context.stopped,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
-      ]),
+      ),
     );
   }
 
   Widget _rawEditor() => Card(
-        child: !_rawLoaded
-            ? Center(
-                child: _rawLoading
-                    ? const CircularProgressIndicator()
-                    : TextButton(
-                        onPressed: _enterRaw,
-                        child: Text(tr('Retry loading config'))))
-            : Padding(
-                padding: const EdgeInsets.all(12),
-                child: TextField(
-                  controller: _raw,
-                  expands: true,
-                  maxLines: null,
-                  style: const TextStyle(
-                      fontFamily: 'monospace', fontSize: 13, height: 1.4),
-                  decoration: const InputDecoration.collapsed(
-                      hintText: '# yamabiko.toml'),
-                ),
+    child: !_rawLoaded
+        ? Center(
+            child: _rawLoading
+                ? const CircularProgressIndicator()
+                : TextButton(
+                    onPressed: _enterRaw,
+                    child: Text(tr('Retry loading config')),
+                  ),
+          )
+        : Padding(
+            padding: const EdgeInsets.all(12),
+            child: TextField(
+              controller: _raw,
+              expands: true,
+              maxLines: null,
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 13,
+                height: 1.4,
               ),
-      );
+              decoration: const InputDecoration.collapsed(
+                hintText: '# yamabiko.toml',
+              ),
+            ),
+          ),
+  );
 
   (IconData, String) _sectionLook(SettingsSection s) => switch (s) {
-        SettingsSection.servers => (Icons.dns_outlined, tr('Servers')),
-        SettingsSection.routing => (Icons.alt_route, tr('Routing')),
-        SettingsSection.names => (Icons.sell_outlined, tr('Names')),
-        SettingsSection.mode => (Icons.lan_outlined, tr('Adapter or proxy')),
-        SettingsSection.wire => (Icons.cable_outlined, tr('Wire')),
-        SettingsSection.repair => (Icons.healing_outlined, tr('Loss repair')),
-        SettingsSection.upkeep => (Icons.build_outlined, tr('Upkeep')),
-      };
+    SettingsSection.servers => (Icons.dns_outlined, tr('Servers')),
+    SettingsSection.routing => (Icons.alt_route, tr('Routing')),
+    SettingsSection.names => (Icons.sell_outlined, tr('Names')),
+    SettingsSection.mode => (Icons.lan_outlined, tr('Adapter or proxy')),
+    SettingsSection.wire => (Icons.cable_outlined, tr('Wire')),
+    SettingsSection.repair => (Icons.healing_outlined, tr('Loss repair')),
+    SettingsSection.upkeep => (Icons.build_outlined, tr('Upkeep')),
+  };
 
   Widget _form() {
     // Read again after a save, the form stays as it is until the answer.
@@ -632,12 +705,16 @@ class _SettingsViewState extends State<SettingsView> {
     final field = theme.textTheme.bodyLarge?.copyWith(fontSize: 14);
     return Theme(
       data: theme.copyWith(
-        textTheme:
-            theme.textTheme.copyWith(bodyLarge: field, titleMedium: field),
+        textTheme: theme.textTheme.copyWith(
+          bodyLarge: field,
+          titleMedium: field,
+        ),
         inputDecorationTheme: theme.inputDecorationTheme.copyWith(
           isDense: true,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 12,
+          ),
           hintStyle: TextStyle(fontSize: 14, color: context.inkFaint),
         ),
       ),
@@ -646,19 +723,20 @@ class _SettingsViewState extends State<SettingsView> {
   }
 
   Widget _sections() {
-    return LayoutBuilder(builder: (context, box) {
-      final wide = box.maxWidth >= 760;
-      final body = ListView(
-        key: ValueKey('section:${_section.name}'),
-        padding: const EdgeInsets.only(bottom: 12),
-        children: [
-          // A settings column reads best at a width a line of help fits:
-          // wider, and a row is a label at one edge and a switch at the other.
-          Align(
-            alignment: Alignment.topLeft,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 860),
-              child: Column(
+    return LayoutBuilder(
+      builder: (context, box) {
+        final wide = box.maxWidth >= 760;
+        final body = ListView(
+          key: ValueKey('section:${_section.name}'),
+          padding: const EdgeInsets.only(bottom: 12),
+          children: [
+            // A settings column reads best at a width a line of help fits:
+            // wider, and a row is a label at one edge and a switch at the other.
+            Align(
+              alignment: Alignment.topLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 860),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: switch (_section) {
                     SettingsSection.servers => _servers(),
@@ -668,39 +746,51 @@ class _SettingsViewState extends State<SettingsView> {
                     SettingsSection.wire => _wire(),
                     SettingsSection.repair => _repair(),
                     SettingsSection.upkeep => _upkeep(),
-                  }),
+                  },
+                ),
+              ),
             ),
-          ),
-        ],
-      );
-      if (!wide) {
-        return Column(
+          ],
+        );
+        if (!wide) {
+          return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final s in SettingsSection.values)
-                  ChoiceChip(
-                    key: ValueKey('to:${s.name}'),
-                    label: Text(_sectionLook(s).$2),
-                    selected: s == _section,
-                    onSelected: (_) => setState(() => _section = s),
-                  ),
-              ]),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final s in SettingsSection.values)
+                    ChoiceChip(
+                      key: ValueKey('to:${s.name}'),
+                      label: Text(_sectionLook(s).$2),
+                      selected: s == _section,
+                      onSelected: (_) => setState(() => _section = s),
+                    ),
+                ],
+              ),
               const SizedBox(height: 4),
               Expanded(child: body),
-            ]);
-      }
-      return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SizedBox(
-          width: 196,
-          child: Column(children: [
-            for (final s in SettingsSection.values) _sectionTile(s),
-          ]),
-        ),
-        const SizedBox(width: 24),
-        Expanded(child: body),
-      ]);
-    });
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 196,
+              child: Column(
+                children: [
+                  for (final s in SettingsSection.values) _sectionTile(s),
+                ],
+              ),
+            ),
+            const SizedBox(width: 24),
+            Expanded(child: body),
+          ],
+        );
+      },
+    );
   }
 
   Widget _sectionTile(SettingsSection s) {
@@ -717,19 +807,28 @@ class _SettingsViewState extends State<SettingsView> {
           onTap: () => setState(() => _section = s),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(children: [
-              Icon(icon,
-                  size: 18, color: on ? context.lineColor : context.inkSoft),
-              const SizedBox(width: 10),
-              Expanded(
-                  child: Text(title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: on ? FontWeight.w700 : FontWeight.w400,
-                          color: on ? context.ink : context.inkSoft))),
-            ]),
+            child: Row(
+              children: [
+                Icon(
+                  icon,
+                  size: 18,
+                  color: on ? context.lineColor : context.inkSoft,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: on ? FontWeight.w700 : FontWeight.w400,
+                      color: on ? context.ink : context.inkSoft,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -738,82 +837,109 @@ class _SettingsViewState extends State<SettingsView> {
 
   void _set(String key, Object? value) => setState(() => _f[key] = value);
 
-  Widget _switch(String key, String label, String help,
-          {bool whenAbsent = false}) =>
-      Setting(
-          label: label,
-          help: help,
-          control: Switch(
-              key: ValueKey('set:$key'),
-              value: (_f[key] as bool?) ?? whenAbsent,
-              onChanged: (v) => _set(key, v)));
+  Widget _switch(
+    String key,
+    String label,
+    String help, {
+    bool whenAbsent = false,
+  }) => Setting(
+    label: label,
+    help: help,
+    control: Switch(
+      key: ValueKey('set:$key'),
+      value: (_f[key] as bool?) ?? whenAbsent,
+      onChanged: (v) => _set(key, v),
+    ),
+  );
 
   Widget _dropdown(
-          String now, Map<String, String> options, ValueChanged<String> set,
-          {Key? key, double width = 280}) =>
-      SizedBox(
-        width: width,
-        child: DropdownButtonFormField<String>(
-          key: key,
-          isExpanded: true,
-          initialValue: now,
-          decoration: const InputDecoration(isDense: true),
-          items: [
-            // What the file says now is offered whatever it is, so that it
-            // can be shown.
-            for (final o in {...options.keys, now})
-              DropdownMenuItem(
-                  value: o,
-                  child: Text(options[o] ?? o, overflow: TextOverflow.ellipsis))
-          ],
-          onChanged: (v) => set(v!),
-        ),
-      );
+    String now,
+    Map<String, String> options,
+    ValueChanged<String> set, {
+    Key? key,
+    double width = 280,
+  }) => SizedBox(
+    width: width,
+    child: DropdownButtonFormField<String>(
+      key: key,
+      isExpanded: true,
+      initialValue: now,
+      decoration: const InputDecoration(isDense: true),
+      items: [
+        // What the file says now is offered whatever it is, so that it
+        // can be shown.
+        for (final o in {...options.keys, now})
+          DropdownMenuItem(
+            value: o,
+            child: Text(options[o] ?? o, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (v) => set(v!),
+    ),
+  );
 
   Widget _choice(
-          String key, String label, String help, Map<String, String> options,
-          {String? whenAbsent}) =>
-      Setting(
-          label: label,
-          help: help,
-          control: _dropdown('${_f[key] ?? whenAbsent ?? options.keys.first}',
-              options, (v) => _set(key, v),
-              key: ValueKey('set:$key#$_loads')));
+    String key,
+    String label,
+    String help,
+    Map<String, String> options, {
+    String? whenAbsent,
+  }) => Setting(
+    label: label,
+    help: help,
+    control: _dropdown(
+      '${_f[key] ?? whenAbsent ?? options.keys.first}',
+      options,
+      (v) => _set(key, v),
+      key: ValueKey('set:$key#$_loads'),
+    ),
+  );
 
   Widget _text(String key, String label, String help, {String hint = ''}) =>
       Setting(
-          label: label,
-          help: help,
-          control: SizedBox(
-            width: 260,
-            child: TextFormField(
-              key: ValueKey('set:$key#$_loads'),
-              initialValue: '${_f[key] ?? ''}',
-              decoration: InputDecoration(isDense: true, hintText: hint),
-              onChanged: (v) => _f[key] = v.trim(),
-            ),
-          ));
-
-  Widget _figure(String key, String initial, ValueChanged<String> onChanged,
-          {String unit = '', double width = 140, TextInputType? keyboard}) =>
-      SizedBox(
-        width: width,
-        child: TextFormField(
-          key: ValueKey('set:$key#$_loads'),
-          initialValue: initial,
-          keyboardType: keyboard,
-          textAlign: TextAlign.right,
-          decoration: InputDecoration(
-              isDense: true, suffixText: unit.isEmpty ? null : unit),
-          onChanged: onChanged,
+        label: label,
+        help: help,
+        control: SizedBox(
+          width: 260,
+          child: TextFormField(
+            key: ValueKey('set:$key#$_loads'),
+            initialValue: '${_f[key] ?? ''}',
+            decoration: InputDecoration(isDense: true, hintText: hint),
+            onChanged: (v) => _f[key] = v.trim(),
+          ),
         ),
       );
 
+  Widget _figure(
+    String key,
+    String initial,
+    ValueChanged<String> onChanged, {
+    String unit = '',
+    double width = 140,
+    TextInputType? keyboard,
+  }) => SizedBox(
+    width: width,
+    child: TextFormField(
+      key: ValueKey('set:$key#$_loads'),
+      initialValue: initial,
+      keyboardType: keyboard,
+      textAlign: TextAlign.right,
+      decoration: InputDecoration(
+        isDense: true,
+        suffixText: unit.isEmpty ? null : unit,
+      ),
+      onChanged: onChanged,
+    ),
+  );
+
   Widget _number(String key, String label, String help, {String unit = ''}) =>
       Setting(
-          label: label,
-          help: help,
-          control: _figure(key, '${_f[key] ?? ''}', (v) {
+        label: label,
+        help: help,
+        control: _figure(
+          key,
+          '${_f[key] ?? ''}',
+          (v) {
             final n = int.tryParse(v.trim());
             if (n == null) {
               _notNumbers[key] = label;
@@ -821,12 +947,17 @@ class _SettingsViewState extends State<SettingsView> {
               _notNumbers.remove(key);
               _f[key] = n;
             }
-          }, unit: unit, keyboard: TextInputType.number));
+          },
+          unit: unit,
+          keyboard: TextInputType.number,
+        ),
+      );
 
   Widget _remove(VoidCallback onPressed) => IconButton(
-      tooltip: tr('Remove'),
-      icon: const Icon(Icons.close, size: 18),
-      onPressed: onPressed);
+    tooltip: tr('Remove'),
+    icon: const Icon(Icons.close, size: 18),
+    onPressed: onPressed,
+  );
 
   Widget _addButton(String key, String label, VoidCallback onPressed) =>
       Padding(
@@ -834,57 +965,68 @@ class _SettingsViewState extends State<SettingsView> {
         child: Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
-              key: ValueKey(key),
-              onPressed: onPressed,
-              icon: const Icon(Icons.add, size: 18),
-              label: Text(label)),
+            key: ValueKey(key),
+            onPressed: onPressed,
+            icon: const Icon(Icons.add, size: 18),
+            label: Text(label),
+          ),
         ),
       );
 
-  Widget _duration(String key, String label, String help,
-          {String whenEmpty = ''}) =>
-      Setting(
-          label: label,
-          help: help,
-          control: DurationField(
-            key: ValueKey('set:$key#$_loads'),
-            written: '${_f[key] ?? ''}',
-            whenEmpty: whenEmpty,
-            onChanged: (v) => _f[key] = v,
-          ));
+  Widget _duration(
+    String key,
+    String label,
+    String help, {
+    String whenEmpty = '',
+  }) => Setting(
+    label: label,
+    help: help,
+    control: DurationField(
+      key: ValueKey('set:$key#$_loads'),
+      written: '${_f[key] ?? ''}',
+      whenEmpty: whenEmpty,
+      onChanged: (v) => _f[key] = v,
+    ),
+  );
 
   /// A list under a key of the fields. One that is absent stays absent until
   /// something is put in it, and is absent again when the last is taken out:
   /// the program's own list holds then, which [whenAbsent] shows.
-  Widget _list(String key, String label, String help,
-      {String hint = '', List<String> whenAbsent = const []}) {
+  Widget _list(
+    String key,
+    String label,
+    String help, {
+    String hint = '',
+    List<String> whenAbsent = const [],
+  }) {
     final items = _f[key] == null ? null : _strs(_f[key]);
     return Setting(
-        label: label,
-        help: help,
-        below: ListEditor(
-          key: ValueKey('set:$key'),
-          items: items ?? const [],
-          hint: hint,
-          whenEmpty: whenAbsent.isEmpty
-              ? null
-              : tr('As it is: {list}', {'list': whenAbsent.join(', ')}),
-          onChanged: (l) => setState(() {
-            if (l.isEmpty) {
-              _f.remove(key);
-            } else {
-              _f[key] = l;
-            }
-          }),
-        ));
+      label: label,
+      help: help,
+      below: ListEditor(
+        key: ValueKey('set:$key'),
+        items: items ?? const [],
+        hint: hint,
+        whenEmpty: whenAbsent.isEmpty
+            ? null
+            : tr('As it is: {list}', {'list': whenAbsent.join(', ')}),
+        onChanged: (l) => setState(() {
+          if (l.isEmpty) {
+            _f.remove(key);
+          } else {
+            _f[key] = l;
+          }
+        }),
+      ),
+    );
   }
 
   // What yamabiko can start on: with servers, links pasted in among them, a
   // server; without, an exit.
   List<String> get _startable =>
       _nodes.isNotEmpty || _links.any((l) => l.trim().isNotEmpty)
-          ? _nodeNames
-          : [for (final e in _exits) e.a.trim()];
+      ? _nodeNames
+      : [for (final e in _exits) e.a.trim()];
 
   String get _startsOn {
     final active = '${_f['active'] ?? ''}'.trim();
@@ -898,20 +1040,26 @@ class _SettingsViewState extends State<SettingsView> {
     return IconButton(
       tooltip: on ? tr('yamabiko starts on this one') : tr('Start on this one'),
       visualDensity: VisualDensity.compact,
-      icon: Icon(on ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-          size: 20, color: on ? context.lineColor : context.inkFaint),
+      icon: Icon(
+        on ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+        size: 20,
+        color: on ? context.lineColor : context.inkFaint,
+      ),
       onPressed: name.isEmpty ? null : () => _set('active', name),
     );
   }
 
   Future<void> _editNode([int? at]) async {
     final spec = await showDialog<Map<String, dynamic>>(
-        context: context,
-        builder: (c) =>
-            NodeDialog(initial: at == null ? null : _nodes[at], taken: {
-              for (var i = 0; i < _nodes.length; i++)
-                if (i != at) '${_nodes[i]['name']}'
-            }));
+      context: context,
+      builder: (c) => NodeDialog(
+        initial: at == null ? null : _nodes[at],
+        taken: {
+          for (var i = 0; i < _nodes.length; i++)
+            if (i != at) '${_nodes[i]['name']}',
+        },
+      ),
+    );
     if (spec == null || !mounted) return;
     setState(() {
       if (at == null) {
@@ -932,7 +1080,9 @@ class _SettingsViewState extends State<SettingsView> {
 
   Future<void> _pasteLinks() async {
     final text = await showDialog<String>(
-        context: context, builder: (c) => const LinksDialog());
+      context: context,
+      builder: (c) => const LinksDialog(),
+    );
     if (text == null || !mounted) return;
     setState(() {
       for (final l in text.split('\n')) {
@@ -950,42 +1100,52 @@ class _SettingsViewState extends State<SettingsView> {
       Group(
         title: tr('Servers'),
         note: _proxyMode
-            ? tr('As a proxy yamabiko does not go by servers yet: it goes by '
-                'the exits below. Servers are for the adapter.')
-            : tr('Each has its own address, password and way through. '
+            ? tr(
+                'As a proxy yamabiko does not go by servers yet: it goes by '
+                'the exits below. Servers are for the adapter.',
+              )
+            : tr(
+                'Each has its own address, password and way through. '
                 'yamabiko starts on the one marked; the Service page moves '
-                'between them.'),
+                'between them.',
+              ),
         trailing: [
           TextButton.icon(
-              onPressed: _saving ? null : _importSub,
-              icon: const Icon(Icons.cloud_download_outlined, size: 18),
-              label: Text(tr('Subscription'))),
+            onPressed: _saving ? null : _importSub,
+            icon: const Icon(Icons.cloud_download_outlined, size: 18),
+            label: Text(tr('Subscription')),
+          ),
           TextButton.icon(
-              onPressed: _saving ? null : _testNodes,
-              icon: const Icon(Icons.speed_outlined, size: 18),
-              label: Text(tr('Test'))),
+            onPressed: _saving ? null : _testNodes,
+            icon: const Icon(Icons.speed_outlined, size: 18),
+            label: Text(tr('Test')),
+          ),
         ],
         children: [
           for (var i = 0; i < _nodes.length; i++)
             Padding(
               key: ValueKey('node:${_nodes[i]['name']}'),
               padding: const EdgeInsets.fromLTRB(6, 6, 8, 6),
-              child: Row(children: [
-                _startMark('${_nodes[i]['name']}'),
-                const SizedBox(width: 4),
-                Expanded(
+              child: Row(
+                children: [
+                  _startMark('${_nodes[i]['name']}'),
+                  const SizedBox(width: 4),
+                  Expanded(
                     child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                      Text('${_nodes[i]['name']}',
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${_nodes[i]['name']}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: context.ink)),
-                      const SizedBox(height: 2),
-                      Text(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: context.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
                           [
                             nodeSummary(_nodes[i]),
                             // A node as the file has it, from the
@@ -996,33 +1156,46 @@ class _SettingsViewState extends State<SettingsView> {
                           ].join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style:
-                              TextStyle(fontSize: 12, color: context.inkSoft)),
-                    ])),
-                IconButton(
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: context.inkSoft,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
                     tooltip: tr('Edit'),
                     icon: const Icon(Icons.edit_outlined, size: 18),
-                    onPressed: () => _editNode(i)),
-                _remove(() => setState(() => _nodes.removeAt(i))),
-              ]),
+                    onPressed: () => _editNode(i),
+                  ),
+                  _remove(() => setState(() => _nodes.removeAt(i))),
+                ],
+              ),
             ),
           if (_nodesAsFields)
             for (final l in _links)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
-                child: Row(children: [
-                  Icon(Icons.link, size: 18, color: context.inkFaint),
-                  const SizedBox(width: 10),
-                  Expanded(
-                      child: Text(l,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              TextStyle(fontSize: 12, color: context.inkSoft))),
-                  Text(tr('added when saved'),
-                      style: TextStyle(fontSize: 11, color: context.inkFaint)),
-                  _remove(() => setState(() => _links.remove(l))),
-                ]),
+                child: Row(
+                  children: [
+                    Icon(Icons.link, size: 18, color: context.inkFaint),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        l,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: context.inkSoft),
+                      ),
+                    ),
+                    Text(
+                      tr('added when saved'),
+                      style: TextStyle(fontSize: 11, color: context.inkFaint),
+                    ),
+                    _remove(() => setState(() => _links.remove(l))),
+                  ],
+                ),
               ),
           if (!_nodesAsFields)
             Padding(
@@ -1033,95 +1206,118 @@ class _SettingsViewState extends State<SettingsView> {
                 minLines: 2,
                 maxLines: 6,
                 decoration: InputDecoration(
-                    isDense: true,
-                    hintText: tr('tsubasa://… one link to a line')),
+                  isDense: true,
+                  hintText: tr('tsubasa://… one link to a line'),
+                ),
                 onChanged: (v) => _links = v.split('\n'),
               ),
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-            child: Row(children: [
-              if (_nodesAsFields) ...[
-                TextButton.icon(
+            child: Row(
+              children: [
+                if (_nodesAsFields) ...[
+                  TextButton.icon(
                     key: const ValueKey('add-node'),
                     onPressed: () => _editNode(),
                     icon: const Icon(Icons.add, size: 18),
-                    label: Text(tr('Add a server'))),
-                TextButton.icon(
+                    label: Text(tr('Add a server')),
+                  ),
+                  TextButton.icon(
                     key: const ValueKey('add-links'),
                     onPressed: _pasteLinks,
                     icon: const Icon(Icons.link, size: 18),
-                    label: Text(tr('Add by link'))),
+                    label: Text(tr('Add by link')),
+                  ),
+                ],
               ],
-            ]),
+            ),
           ),
         ],
       ),
       Group(
         title: tr('Exits that share one password'),
-        note: !_proxyMode &&
+        note:
+            !_proxyMode &&
                 (_nodes.isNotEmpty || _links.any((l) => l.trim().isNotEmpty))
             ? tr('With servers above, these are not used.')
-            : tr('The plain way: a name and an address each, with the '
-                'password below and the transport of the Wire section.'),
+            : tr(
+                'The plain way: a name and an address each, with the '
+                'password below and the transport of the Wire section.',
+              ),
         children: [
           for (final e in _exits)
             Padding(
               key: ObjectKey(e),
               padding: const EdgeInsets.fromLTRB(6, 6, 8, 6),
-              child: Row(children: [
-                _startMark(e.a.trim()),
-                const SizedBox(width: 4),
-                SizedBox(
-                  width: 180,
-                  child: TextFormField(
-                    initialValue: e.a,
-                    decoration:
-                        InputDecoration(isDense: true, hintText: tr('name')),
-                    onChanged: (v) => setState(() {
-                      // The exit yamabiko starts on is that exit still.
-                      if ('${_f['active'] ?? ''}' == e.a.trim() &&
-                          e.a.trim().isNotEmpty) {
-                        _f['active'] = v.trim();
-                      }
-                      e.a = v;
-                    }),
+              child: Row(
+                children: [
+                  _startMark(e.a.trim()),
+                  const SizedBox(width: 4),
+                  SizedBox(
+                    width: 180,
+                    child: TextFormField(
+                      initialValue: e.a,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: tr('name'),
+                      ),
+                      onChanged: (v) => setState(() {
+                        // The exit yamabiko starts on is that exit still.
+                        if ('${_f['active'] ?? ''}' == e.a.trim() &&
+                            e.a.trim().isNotEmpty) {
+                          _f['active'] = v.trim();
+                        }
+                        e.a = v;
+                      }),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextFormField(
-                    initialValue: e.b,
-                    decoration: const InputDecoration(
-                        isDense: true, hintText: 'example.org:15300'),
-                    onChanged: (v) => e.b = v,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextFormField(
+                      initialValue: e.b,
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        hintText: 'example.org:15300',
+                      ),
+                      onChanged: (v) => e.b = v,
+                    ),
                   ),
-                ),
-                _remove(() => setState(() => _exits.remove(e))),
-              ]),
+                  _remove(() => setState(() => _exits.remove(e))),
+                ],
+              ),
             ),
-          _addButton('add-exit', tr('Add an exit'),
-              () => setState(() => _exits.add(Pair('', '')))),
+          _addButton(
+            'add-exit',
+            tr('Add an exit'),
+            () => setState(() => _exits.add(Pair('', ''))),
+          ),
           Setting(
-              label: tr('Password'),
-              help: _f['has_password'] == true
-                  ? tr('One is set. It is not shown; type another to change '
-                      'it.')
-                  : tr('None is set. Exits need it, and a server whose link '
-                      'carries none.'),
-              control: SizedBox(
-                width: 260,
-                child: TextFormField(
-                  key: ValueKey('set:password#$_loads'),
-                  obscureText: true,
-                  decoration: InputDecoration(
-                      isDense: true,
-                      hintText: _f['has_password'] == true
-                          ? tr('unchanged')
-                          : tr('the pre-shared key')),
-                  onChanged: (v) => _password = v,
+            label: tr('Password'),
+            help: _f['has_password'] == true
+                ? tr(
+                    'One is set. It is not shown; type another to change '
+                    'it.',
+                  )
+                : tr(
+                    'None is set. Exits need it, and a server whose link '
+                    'carries none.',
+                  ),
+            control: SizedBox(
+              width: 260,
+              child: TextFormField(
+                key: ValueKey('set:password#$_loads'),
+                obscureText: true,
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: _f['has_password'] == true
+                      ? tr('unchanged')
+                      : tr('the pre-shared key'),
                 ),
-              )),
+                onChanged: (v) => _password = v,
+              ),
+            ),
+          ),
         ],
       ),
     ];
@@ -1130,437 +1326,580 @@ class _SettingsViewState extends State<SettingsView> {
   List<String> get _nodeNames => [for (final n in _nodes) '${n['name']}'];
 
   List<Widget> _routing() => [
-        Group(title: tr('What stays off the tunnel'), children: [
-          _choice(
-              'domestic',
-              tr('Home country'),
-              tr('The networks registered to it are kept off the tunnel, and '
-                  'names are sorted as for a client there.'),
-              {
-                'none': tr('None'),
-                for (final c in _strs(_defaults['countries']))
-                  c: c.toUpperCase()
-              },
-              whenAbsent: 'cn'),
-          _choice(
-              'route_ipv6',
-              tr('IPv6'),
-              tr('Refused, applications fall back to IPv4 and nothing goes '
-                  'round the tunnel; left alone, IPv6 goes out as it would '
-                  'without yamabiko. Through the tunnel, the adapter needs '
-                  'an IPv6 address after its IPv4 one, in the network the '
-                  'server gives its clients, and what goes direct goes by '
-                  'IPv4.'),
-              {
-                'block': tr('Refused while the tunnel is up'),
-                'direct': tr('Left to the network'),
-                'tunnel': tr('Through the tunnel'),
-              },
-              whenAbsent: 'block'),
-          _list(
-              'direct',
-              tr('Networks that go direct as well'),
-              tr('Ranges to keep off the tunnel beside the list above: a home '
-                  'network, an office.'),
-              hint: '192.168.0.0/16'),
-        ]),
-        Group(title: tr('Lists'), children: [
-          _duration(
-              'route_refresh',
-              tr('Lists at an address are fetched again after'),
-              tr('A rule may name a list by its https address. A copy is '
-                  'kept, and fetched again once it is this old. 0 fetches a '
-                  'list once and keeps it.'),
-              whenEmpty: '${_defaults['route_refresh'] ?? ''}'),
-        ]),
-        Group(
-            title: tr('Rules about addresses'),
-            note: tr('A range, and where it goes. Rules about names are on '
-                'the Names page.'),
-            children: [
-              for (final r in _addrRules)
-                Padding(
-                  key: ObjectKey(r),
-                  padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
-                  child: Row(children: [
-                    Expanded(
-                      child: TextFormField(
-                        initialValue: r.a,
-                        decoration: const InputDecoration(
-                            isDense: true, hintText: '203.0.113.0/24'),
-                        onChanged: (v) => r.a = v,
-                      ),
+    Group(
+      title: tr('What stays off the tunnel'),
+      children: [
+        _choice(
+          'domestic',
+          tr('Home country'),
+          tr(
+            'The networks registered to it are kept off the tunnel, and '
+            'names are sorted as for a client there.',
+          ),
+          {
+            'none': tr('None'),
+            for (final c in _strs(_defaults['countries'])) c: c.toUpperCase(),
+          },
+          whenAbsent: 'cn',
+        ),
+        _choice(
+          'route_ipv6',
+          tr('IPv6'),
+          tr(
+            'Refused, applications fall back to IPv4 and nothing goes '
+            'round the tunnel; left alone, IPv6 goes out as it would '
+            'without yamabiko. Through the tunnel, the adapter needs '
+            'an IPv6 address after its IPv4 one, in the network the '
+            'server gives its clients, and what goes direct goes by '
+            'IPv4.',
+          ),
+          {
+            'block': tr('Refused while the tunnel is up'),
+            'direct': tr('Left to the network'),
+            'tunnel': tr('Through the tunnel'),
+          },
+          whenAbsent: 'block',
+        ),
+        _list(
+          'direct',
+          tr('Networks that go direct as well'),
+          tr(
+            'Ranges to keep off the tunnel beside the list above: a home '
+            'network, an office.',
+          ),
+          hint: '192.168.0.0/16',
+        ),
+      ],
+    ),
+    Group(
+      title: tr('Lists'),
+      children: [
+        _duration(
+          'route_refresh',
+          tr('Lists at an address are fetched again after'),
+          tr(
+            'A rule may name a list by its https address. A copy is '
+            'kept, and fetched again once it is this old. 0 fetches a '
+            'list once and keeps it.',
+          ),
+          whenEmpty: '${_defaults['route_refresh'] ?? ''}',
+        ),
+      ],
+    ),
+    Group(
+      title: tr('Rules about addresses'),
+      note: tr(
+        'A range, and where it goes. Rules about names are on '
+        'the Names page.',
+      ),
+      children: [
+        for (final r in _addrRules)
+          Padding(
+            key: ObjectKey(r),
+            padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    initialValue: r.a,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      hintText: '203.0.113.0/24',
                     ),
-                    const SizedBox(width: 10),
-                    Icon(Icons.arrow_forward,
-                        size: 16, color: context.inkFaint),
-                    const SizedBox(width: 10),
-                    _dropdown(
-                        r.b,
-                        {
-                          for (final v in [
-                            'direct',
-                            'proxy',
-                            'smart',
-                            for (final l in _lanes)
-                              if (l.a.trim().isNotEmpty) l.a.trim(),
-                          ])
-                            v: v
-                        },
-                        (v) => setState(() => r.b = v),
-                        width: 170),
-                    _remove(() => setState(() => _addrRules.remove(r))),
-                  ]),
-                ),
-              _addButton('add-address-rule', tr('Add a rule'),
-                  () => setState(() => _addrRules.add(Pair('', 'direct')))),
-            ]),
-        Group(
-            title: tr('Lanes'),
-            note: tr('A lane is a name for a choice of server. A rule that '
-                'ends in the name sends what it rules by that server; the '
-                'rest goes by the one in use. Lanes need servers and the '
-                'adapter.'),
-            children: [
-              for (final l in _lanes)
-                Padding(
-                  key: ObjectKey(l),
-                  padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
-                  child: Row(children: [
-                    SizedBox(
-                      width: 200,
-                      child: TextFormField(
-                        initialValue: l.a,
-                        decoration: InputDecoration(
-                            isDense: true, hintText: tr('name')),
-                        onChanged: (v) => setState(() => l.a = v),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Icon(Icons.arrow_forward,
-                        size: 16, color: context.inkFaint),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        key: ValueKey('lane-node:${l.a}'),
-                        isExpanded: true,
-                        initialValue: l.b.isEmpty ? null : l.b,
-                        hint: Text(tr('a server')),
-                        decoration: const InputDecoration(isDense: true),
-                        items: [
-                          for (final n in {
-                            ..._nodeNames,
-                            if (l.b.isNotEmpty) l.b
-                          })
-                            DropdownMenuItem(
-                                value: n,
-                                child: Text(n, overflow: TextOverflow.ellipsis))
-                        ],
-                        onChanged: (v) => setState(() => l.b = v ?? l.b),
-                      ),
-                    ),
-                    _remove(() => setState(() => _lanes.remove(l))),
-                  ]),
-                ),
-              _addButton('add-lane', tr('Add a lane'),
-                  () => setState(() => _lanes.add(Pair('', '')))),
-            ]),
-        Group(title: tr('Resolvers for the adapter'), children: [
-          Setting(
-              label: tr('Where names are asked'),
-              help: tr('The adapter is given resolvers so that names are '
-                  'asked through the tunnel and not at whichever resolver '
-                  'the network hands out.'),
-              control: _dropdown(
-                  _dnsMode,
-                  {
-                    'default': tr('The usual ones'),
-                    'own': tr('These'),
-                    'system': tr('The system\'s, left as they are'),
-                  },
-                  (v) => setState(() => _dnsMode = v),
-                  key: ValueKey('set:dns-mode#$_loads'),
-                  width: 260),
-              below: switch (_dnsMode) {
-                'own' => ListEditor(
-                    key: const ValueKey('set:dns'),
-                    items: _dnsOwn,
-                    hint: '1.1.1.1',
-                    onChanged: (l) => setState(() => _dnsOwn = l),
+                    onChanged: (v) => r.a = v,
                   ),
-                'default' when _strs(_defaults['dns']).isNotEmpty => Text(
-                    _strs(_defaults['dns']).join(', '),
-                    style: TextStyle(fontSize: 12, color: context.inkFaint)),
-                _ => null,
-              }),
-        ]),
-      ];
+                ),
+                const SizedBox(width: 10),
+                Icon(Icons.arrow_forward, size: 16, color: context.inkFaint),
+                const SizedBox(width: 10),
+                _dropdown(
+                  r.b,
+                  {
+                    for (final v in [
+                      'direct',
+                      'proxy',
+                      'smart',
+                      for (final l in _lanes)
+                        if (l.a.trim().isNotEmpty) l.a.trim(),
+                    ])
+                      v: v,
+                  },
+                  (v) => setState(() => r.b = v),
+                  width: 170,
+                ),
+                _remove(() => setState(() => _addrRules.remove(r))),
+              ],
+            ),
+          ),
+        _addButton(
+          'add-address-rule',
+          tr('Add a rule'),
+          () => setState(() => _addrRules.add(Pair('', 'direct'))),
+        ),
+      ],
+    ),
+    Group(
+      title: tr('Lanes'),
+      note: tr(
+        'A lane is a name for a choice of server. A rule that '
+        'ends in the name sends what it rules by that server; the '
+        'rest goes by the one in use. Lanes need servers and the '
+        'adapter.',
+      ),
+      children: [
+        for (final l in _lanes)
+          Padding(
+            key: ObjectKey(l),
+            padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 200,
+                  child: TextFormField(
+                    initialValue: l.a,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: tr('name'),
+                    ),
+                    onChanged: (v) => setState(() => l.a = v),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Icon(Icons.arrow_forward, size: 16, color: context.inkFaint),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    key: ValueKey('lane-node:${l.a}'),
+                    isExpanded: true,
+                    initialValue: l.b.isEmpty ? null : l.b,
+                    hint: Text(tr('a server')),
+                    decoration: const InputDecoration(isDense: true),
+                    items: [
+                      for (final n in {..._nodeNames, if (l.b.isNotEmpty) l.b})
+                        DropdownMenuItem(
+                          value: n,
+                          child: Text(n, overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: (v) => setState(() => l.b = v ?? l.b),
+                  ),
+                ),
+                _remove(() => setState(() => _lanes.remove(l))),
+              ],
+            ),
+          ),
+        _addButton(
+          'add-lane',
+          tr('Add a lane'),
+          () => setState(() => _lanes.add(Pair('', ''))),
+        ),
+      ],
+    ),
+    Group(
+      title: tr('Resolvers for the adapter'),
+      children: [
+        Setting(
+          label: tr('Where names are asked'),
+          help: tr(
+            'The adapter is given resolvers so that names are '
+            'asked through the tunnel and not at whichever resolver '
+            'the network hands out.',
+          ),
+          control: _dropdown(
+            _dnsMode,
+            {
+              'default': tr('The usual ones'),
+              'own': tr('These'),
+              'system': tr('The system\'s, left as they are'),
+            },
+            (v) => setState(() => _dnsMode = v),
+            key: ValueKey('set:dns-mode#$_loads'),
+            width: 260,
+          ),
+          below: switch (_dnsMode) {
+            'own' => ListEditor(
+              key: const ValueKey('set:dns'),
+              items: _dnsOwn,
+              hint: '1.1.1.1',
+              onChanged: (l) => setState(() => _dnsOwn = l),
+            ),
+            'default' when _strs(_defaults['dns']).isNotEmpty => Text(
+              _strs(_defaults['dns']).join(', '),
+              style: TextStyle(fontSize: 12, color: context.inkFaint),
+            ),
+            _ => null,
+          },
+        ),
+      ],
+    ),
+  ];
 
   List<Widget> _names() => [
-        Group(
-            title: tr('Sorting names'),
-            note: tr('With the adapter, yamabiko reads the DNS questions and '
-                'sends each name the way its rule says. The rules are on the '
-                'Names page.'),
-            children: [
-              _switch(
-                  'names_enabled',
-                  tr('Sort names'),
-                  tr('Off, names are not looked at: addresses alone decide '
-                      'what goes where.'),
-                  whenAbsent: true),
-              _switch(
-                  'names_auto',
-                  tr('Sort names no rule names'),
-                  tr('A probe through the tunnel asks what a client on a '
-                      'domestic network would be told, and the name goes '
-                      'direct where the answer is domestic.'),
-                  whenAbsent: true),
-              _switch(
-                  'names_remember',
-                  tr('Keep what probes found'),
-                  tr('Across restarts, encrypted for this user alone. Turned '
-                      'off, what was kept is deleted.'),
-                  whenAbsent: true),
-            ]),
-        Group(title: tr('Who is asked'), children: [
-          _list(
-              'names_domestic',
-              tr('Resolvers for names that go direct'),
-              tr('Asked outside the tunnel. An address, or an https:// '
-                  'address to ask over HTTPS.'),
-              hint: '223.5.5.5',
-              whenAbsent: _strs(_defaults['names_domestic'])),
-          _list(
-              'names_probe',
-              tr('Resolvers for probes'),
-              tr('Asked through the tunnel. They must honour the '
-                  'client-subnet option. An https:// address is asked over '
-                  'HTTPS, and is written with an address for its host.'),
-              hint: '8.8.8.8',
-              whenAbsent: _strs(_defaults['names_probe'])),
-          _text(
-              'names_subnet',
-              tr('The network a probe asks for'),
-              tr('A domestic network, /16 to /24: the probe asks what a '
-                  'client there would be told.'),
-              hint: '${_defaults['names_subnet'] ?? ''}'),
-          _duration(
-              'names_serve_stale',
-              tr('Answers kept past their time'),
-              tr('An answer through the tunnel is given again this long '
-                  'after it ran out, while a new one is fetched. 0 keeps '
-                  'none.'),
-              whenEmpty: '${_defaults['names_serve_stale'] ?? ''}'),
-        ]),
-      ];
+    Group(
+      title: tr('Sorting names'),
+      note: tr(
+        'With the adapter, yamabiko reads the DNS questions and '
+        'sends each name the way its rule says. The rules are on the '
+        'Names page.',
+      ),
+      children: [
+        _switch(
+          'names_enabled',
+          tr('Sort names'),
+          tr(
+            'Off, names are not looked at: addresses alone decide '
+            'what goes where.',
+          ),
+          whenAbsent: true,
+        ),
+        _switch(
+          'names_auto',
+          tr('Sort names no rule names'),
+          tr(
+            'A probe through the tunnel asks what a client on a '
+            'domestic network would be told, and the name goes '
+            'direct where the answer is domestic.',
+          ),
+          whenAbsent: true,
+        ),
+        _switch(
+          'names_remember',
+          tr('Keep what probes found'),
+          tr(
+            'Across restarts, encrypted for this user alone. Turned '
+            'off, what was kept is deleted.',
+          ),
+          whenAbsent: true,
+        ),
+      ],
+    ),
+    Group(
+      title: tr('Who is asked'),
+      children: [
+        _list(
+          'names_domestic',
+          tr('Resolvers for names that go direct'),
+          tr(
+            'Asked outside the tunnel. An address, or an https:// '
+            'address to ask over HTTPS.',
+          ),
+          hint: '223.5.5.5',
+          whenAbsent: _strs(_defaults['names_domestic']),
+        ),
+        _list(
+          'names_probe',
+          tr('Resolvers for probes'),
+          tr(
+            'Asked through the tunnel. They must honour the '
+            'client-subnet option. An https:// address is asked over '
+            'HTTPS, and is written with an address for its host.',
+          ),
+          hint: '8.8.8.8',
+          whenAbsent: _strs(_defaults['names_probe']),
+        ),
+        _text(
+          'names_subnet',
+          tr('The network a probe asks for'),
+          tr(
+            'A domestic network, /16 to /24: the probe asks what a '
+            'client there would be told.',
+          ),
+          hint: '${_defaults['names_subnet'] ?? ''}',
+        ),
+        _duration(
+          'names_serve_stale',
+          tr('Answers kept past their time'),
+          tr(
+            'An answer through the tunnel is given again this long '
+            'after it ran out, while a new one is fetched. 0 keeps '
+            'none.',
+          ),
+          whenEmpty: '${_defaults['names_serve_stale'] ?? ''}',
+        ),
+      ],
+    ),
+  ];
 
   bool get _proxyMode => '${_f['socks_listen'] ?? ''}'.trim().isNotEmpty;
 
   List<Widget> _mode() => [
-        Group(title: tr('How this machine uses the tunnel'), children: [
-          Setting(
-              label: tr('Mode'),
-              help: _proxyMode
-                  ? tr('A SOCKS5 and HTTP proxy: what is pointed at it goes '
-                      'through the tunnel, the rest does not. No '
-                      'administrator rights.')
-                  : tr('A network adapter: everything on this machine goes '
-                      'through the tunnel but what the routing keeps direct. '
-                      'Needs administrator rights.'),
-              control: SegmentedButton<bool>(
-                key: const ValueKey('set:mode'),
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(value: false, label: Text(tr('Adapter'))),
-                  ButtonSegment(value: true, label: Text(tr('Proxy'))),
-                ],
-                selected: {_proxyMode},
-                onSelectionChanged: (s) => setState(() {
-                  _loads++; // the address field shows what is set here
-                  _f['socks_listen'] = s.first ? '127.0.0.1:1080' : '';
-                  // The gateway is the adapter's: a proxy has none.
-                  if (s.first && _f['gateway_enabled'] == true) {
-                    _f['gateway_enabled'] = false;
-                  }
-                }),
-              ),
-              below: _proxyMode && _nodes.isNotEmpty
-                  ? Text(
-                      tr('As a proxy yamabiko does not go by servers yet: it '
-                          'needs an exit that shares the password, and the '
-                          'servers have to be taken out before this is '
-                          'saved.'),
-                      key: const ValueKey('proxy-needs-exits'),
-                      style: TextStyle(fontSize: 12, color: context.late))
-                  : null),
-        ]),
-        if (_proxyMode) ...[
-          Group(title: tr('The proxy'), children: [
-            _text(
-                'socks_listen',
-                tr('Listens at'),
-                tr('127.0.0.1 serves this machine alone. 0.0.0.0 serves the '
-                    'devices on its private networks too: the Devices page '
-                    'gives each a key.'),
-                hint: '127.0.0.1:1080'),
-            _list('socks_allow', tr('Networks served beside the private ones'),
-                tr('Beyond the private networks a key is always asked.'),
-                hint: '100.64.0.0/10'),
-            _list('socks_no_key', tr('Devices that need no key'),
-                tr('For what cannot give one: a television, a console.'),
-                hint: '192.168.1.50'),
-          ]),
-        ] else ...[
-          Group(title: tr('The adapter'), children: [
-            _text(
-                'tun_addr',
-                tr('Address'),
-                tr('This machine\'s address inside the tunnel, with its '
-                    'network. Each client of an exit has its own. With IPv6 '
-                    'through the tunnel, its IPv6 address follows after a '
-                    'comma: 10.9.0.2/24,fd09::2/64.'),
-                hint: '10.9.0.2/24'),
-            _text('tun', tr('Name'), tr('What the system calls the adapter.'),
-                hint: 'yamabiko0'),
-            _number(
-                'tun_mtu',
-                tr('Largest packet'),
-                tr('The adapter\'s MTU: what an application\'s packet may '
-                    'measure before the tunnel wraps it.'),
-                unit: 'B'),
-          ]),
-          Group(
-              title: tr('Gateway for the devices at home'),
-              note: tr('On Linux. A device that takes this machine as its '
-                  'gateway is carried as this machine\'s own traffic is.'),
-              children: [
-                _switch(
-                    'gateway_enabled',
-                    tr('Carry the devices that route through this machine'),
-                    tr('Set the device\'s gateway and DNS server to this '
-                        'machine\'s address, by hand or in the router.')),
-                _list(
-                    'gateway_lan',
-                    tr('Their networks'),
-                    tr('Left empty: the private networks this machine is '
-                        'on.'),
-                    hint: '192.168.1.0/24'),
-              ]),
+    Group(
+      title: tr('How this machine uses the tunnel'),
+      children: [
+        Setting(
+          label: tr('Mode'),
+          help: _proxyMode
+              ? tr(
+                  'A SOCKS5 and HTTP proxy: what is pointed at it goes '
+                  'through the tunnel, the rest does not. No '
+                  'administrator rights.',
+                )
+              : tr(
+                  'A network adapter: everything on this machine goes '
+                  'through the tunnel but what the routing keeps direct. '
+                  'Needs administrator rights.',
+                ),
+          control: SegmentedButton<bool>(
+            key: const ValueKey('set:mode'),
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(value: false, label: Text(tr('Adapter'))),
+              ButtonSegment(value: true, label: Text(tr('Proxy'))),
+            ],
+            selected: {_proxyMode},
+            onSelectionChanged: (s) => setState(() {
+              _loads++; // the address field shows what is set here
+              _f['socks_listen'] = s.first ? '127.0.0.1:1080' : '';
+              // The gateway is the adapter's: a proxy has none.
+              if (s.first && _f['gateway_enabled'] == true) {
+                _f['gateway_enabled'] = false;
+              }
+            }),
+          ),
+          below: _proxyMode && _nodes.isNotEmpty
+              ? Text(
+                  tr(
+                    'As a proxy yamabiko does not go by servers yet: it '
+                    'needs an exit that shares the password, and the '
+                    'servers have to be taken out before this is '
+                    'saved.',
+                  ),
+                  key: const ValueKey('proxy-needs-exits'),
+                  style: TextStyle(fontSize: 12, color: context.late),
+                )
+              : null,
+        ),
+      ],
+    ),
+    if (_proxyMode) ...[
+      Group(
+        title: tr('The proxy'),
+        children: [
+          _text(
+            'socks_listen',
+            tr('Listens at'),
+            tr(
+              '127.0.0.1 serves this machine alone. 0.0.0.0 serves the '
+              'devices on its private networks too: the Devices page '
+              'gives each a key.',
+            ),
+            hint: '127.0.0.1:1080',
+          ),
+          _list(
+            'socks_allow',
+            tr('Networks served beside the private ones'),
+            tr('Beyond the private networks a key is always asked.'),
+            hint: '100.64.0.0/10',
+          ),
+          _list(
+            'socks_no_key',
+            tr('Devices that need no key'),
+            tr('For what cannot give one: a television, a console.'),
+            hint: '192.168.1.50',
+          ),
         ],
-        Group(
-            title: tr('Streams'),
-            note: tr('For an exit that takes streams. Others are served as '
-                'packets whatever is set here.'),
-            children: [
-              _switch(
-                  'streams_tcp',
-                  tr('TCP as streams'),
-                  tr('A TCP connection ends here and the exit opens its own, '
-                      'the long way carried by the stream layer. Off, it '
-                      'goes as packets through the tunnel.'),
-                  whenAbsent: true),
-              _switch(
-                  'streams_udp',
-                  tr('UDP as datagrams on streams'),
-                  tr('Sent once, where the tunnel\'s repair would recover a '
-                      'lost packet: off unless the exit needs it.')),
-            ]),
-      ];
+      ),
+    ] else ...[
+      Group(
+        title: tr('The adapter'),
+        children: [
+          _text(
+            'tun_addr',
+            tr('Address'),
+            tr(
+              'This machine\'s address inside the tunnel, with its '
+              'network. Each client of an exit has its own. With IPv6 '
+              'through the tunnel, its IPv6 address follows after a '
+              'comma: 10.9.0.2/24,fd09::2/64.',
+            ),
+            hint: '10.9.0.2/24',
+          ),
+          _text(
+            'tun',
+            tr('Name'),
+            tr('What the system calls the adapter.'),
+            hint: 'yamabiko0',
+          ),
+          _number(
+            'tun_mtu',
+            tr('Largest packet'),
+            tr(
+              'The adapter\'s MTU: what an application\'s packet may '
+              'measure before the tunnel wraps it.',
+            ),
+            unit: 'B',
+          ),
+        ],
+      ),
+      Group(
+        title: tr('Gateway for the devices at home'),
+        note: tr(
+          'On Linux. A device that takes this machine as its '
+          'gateway is carried as this machine\'s own traffic is.',
+        ),
+        children: [
+          _switch(
+            'gateway_enabled',
+            tr('Carry the devices that route through this machine'),
+            tr(
+              'Set the device\'s gateway and DNS server to this '
+              'machine\'s address, by hand or in the router.',
+            ),
+          ),
+          _list(
+            'gateway_lan',
+            tr('Their networks'),
+            tr(
+              'Left empty: the private networks this machine is '
+              'on.',
+            ),
+            hint: '192.168.1.0/24',
+          ),
+        ],
+      ),
+    ],
+    Group(
+      title: tr('Streams'),
+      note: tr(
+        'For an exit that takes streams. Others are served as '
+        'packets whatever is set here.',
+      ),
+      children: [
+        _switch(
+          'streams_tcp',
+          tr('TCP as streams'),
+          tr(
+            'A TCP connection ends here and the exit opens its own, '
+            'the long way carried by the stream layer. Off, it '
+            'goes as packets through the tunnel.',
+          ),
+          whenAbsent: true,
+        ),
+        _switch(
+          'streams_udp',
+          tr('UDP as datagrams on streams'),
+          tr(
+            'Sent once, where the tunnel\'s repair would recover a '
+            'lost packet: off unless the exit needs it.',
+          ),
+        ),
+      ],
+    ),
+  ];
 
   List<Widget> _wire() {
     final look = '${_f['look'] ?? 'none'}';
-    final transport = '${_f['transport'] ?? 'udp'}';
     return [
       Group(
-          title: tr('Transport and disguise'),
-          note: _nodes.isNotEmpty
-              ? tr('For the exits that share one password. A server has its '
-                  'own, set where the server is.')
-              : null,
-          children: [
+        title: tr('Transport and disguise'),
+        note: _nodes.isNotEmpty
+            ? tr(
+                'For the exits that share one password. A server has its '
+                'own, set where the server is.',
+              )
+            : null,
+        children: [
+          _choice(
+            'transport',
+            tr('Transport'),
+            tr('UDP unless the path does not pass it.'),
+            {
+              'udp': 'UDP',
+              'faketcp': tr('Fake-TCP'),
+              'faketcp-auto': tr('UDP, then fake-TCP if it stops'),
+            },
+            whenAbsent: 'udp',
+          ),
+          _switch(
+            'obfs_enabled',
+            tr('Obfuscation'),
+            tr(
+              'Every datagram keyed by the password, with no fixed '
+              'bytes. Set on both ends; a public server needs it or a '
+              'look.',
+            ),
+          ),
+          if (_f['obfs_enabled'] == true)
             _choice(
-                'transport',
-                tr('Transport'),
-                tr('UDP unless the path does not pass it.'),
-                {
-                  'udp': 'UDP',
-                  'tcp': 'TCP',
-                  'auto': tr('UDP, then TCP if it fails'),
-                  'faketcp': tr('Fake-TCP'),
-                  'faketcp-auto': tr('UDP, then fake-TCP if it stops'),
-                },
-                whenAbsent: 'udp'),
-            if (transport == 'tcp' || transport == 'auto') ...[
-              _text(
-                  'tcp_sni',
-                  tr('TLS server name'),
-                  tr('Named, the TCP stream is wrapped in TLS that asks for '
-                      'it. Empty, plain TCP.'),
-                  hint: 'www.example.com'),
-              _switch('tcp_insecure', tr('Accept any certificate'),
-                  tr('For a server with a certificate it signed itself.')),
-            ],
-            _switch(
-                'obfs_enabled',
-                tr('Obfuscation'),
-                tr('Every datagram keyed by the password, with no fixed '
-                    'bytes. Set on both ends; a public server needs it or a '
-                    'look.')),
-            if (_f['obfs_enabled'] == true)
-              _choice(
-                  'obfs_prefix',
-                  tr('Each datagram begins'),
-                  tr('As a TLS record does, or with nothing fixed.'),
-                  {
-                    'none': tr('With nothing fixed'),
-                    'tls': tr('As a TLS record')
-                  },
-                  whenAbsent: 'none'),
-            _choice(
-                'look',
-                tr('Look'),
-                tr('A session opens as a browser\'s handshake to a site, in '
-                    'the obfuscation\'s place: QUIC over UDP, TLS over '
-                    'TCP.'),
-                {'none': tr('None'), 'quic': 'QUIC', 'tls': 'TLS'},
-                whenAbsent: 'none'),
-            if (look != 'none')
-              _text('look_name', tr('The site the look asks for'),
-                  tr('The name the server was given for its look.'),
-                  hint: 'www.example.org'),
-          ]),
-      Group(title: tr('Paths and sessions'), children: [
-        _number(
+              'obfs_prefix',
+              tr('Each datagram begins'),
+              tr('As a TLS record does, or with nothing fixed.'),
+              {'none': tr('With nothing fixed'), 'tls': tr('As a TLS record')},
+              whenAbsent: 'none',
+            ),
+          _choice(
+            'look',
+            tr('Look'),
+            tr(
+              'A session opens as a browser\'s handshake to a site, in '
+              'the obfuscation\'s place: QUIC over UDP, TLS under '
+              'TCP headers.',
+            ),
+            {'none': tr('None'), 'quic': 'QUIC', 'tls': 'TLS'},
+            whenAbsent: 'none',
+          ),
+          if (look != 'none')
+            _text(
+              'look_name',
+              tr('The site the look asks for'),
+              tr('The name the server was given for its look.'),
+              hint: 'www.example.org',
+            ),
+        ],
+      ),
+      Group(
+        title: tr('Paths and sessions'),
+        children: [
+          _number(
             'paths',
             tr('Paths'),
-            tr('Sockets to the server, each with its own source port. '
-                'Routers send different ports over different links, which '
-                'lose differently: the ones that lose least are used. UDP '
-                'only.')),
-        _duration(
+            tr(
+              'Sockets to the server, each with its own source port. '
+              'Routers send different ports over different links, which '
+              'lose differently: the ones that lose least are used. UDP '
+              'only.',
+            ),
+          ),
+          _duration(
             'hop',
             tr('A new session about every'),
-            tr('From fresh source ports, with a handshake of its own; '
-                'connections go on across it. Empty: never.')),
-        _duration('keepalive', tr('Keepalive every'),
-            tr('What an idle session sends so that the path keeps it.')),
-        _number('mtu', tr('Largest datagram'),
+            tr(
+              'From fresh source ports, with a handshake of its own; '
+              'connections go on across it. Empty: never.',
+            ),
+          ),
+          _duration(
+            'keepalive',
+            tr('Keepalive every'),
+            tr('What an idle session sends so that the path keeps it.'),
+          ),
+          _number(
+            'mtu',
+            tr('Largest datagram'),
             tr('What may go on the wire at most.'),
-            unit: 'B'),
-        _text(
+            unit: 'B',
+          ),
+          _text(
             'max_rate',
             tr('Upload at most'),
-            tr('Your line\'s upload speed in bits a second, as 30M (k, M, '
-                'G): what yamabiko sends as streams never goes faster. '
-                'Empty: found as it goes.'),
-            hint: '30M'),
-      ]),
-      Group(title: tr('Sizes the path drops'), children: [
-        Setting(
+            tr(
+              'Your line\'s upload speed in bits a second, as 30M (k, M, '
+              'G): what yamabiko sends as streams never goes faster. '
+              'Empty: found as it goes.',
+            ),
+            hint: '30M',
+          ),
+        ],
+      ),
+      Group(
+        title: tr('Sizes the path drops'),
+        children: [
+          Setting(
             label: tr('Sizes to keep out of'),
-            help: tr('Some paths drop datagrams of certain sizes. Found: '
-                'yamabiko measures which and sends around them.'),
+            help: tr(
+              'Some paths drop datagrams of certain sizes. Found: '
+              'yamabiko measures which and sends around them.',
+            ),
             control: SegmentedButton<String>(
               key: const ValueKey('set:window'),
               showSelectedIcon: false,
@@ -1574,18 +1913,33 @@ class _SettingsViewState extends State<SettingsView> {
             ),
             below: _windowMode != 'range'
                 ? null
-                : Row(children: [
-                    _figure('window-lo', _windowLo, (v) => _windowLo = v,
-                        unit: 'B', width: 120),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child:
-                          Text('–', style: TextStyle(color: context.inkSoft)),
-                    ),
-                    _figure('window-hi', _windowHi, (v) => _windowHi = v,
-                        unit: 'B', width: 120),
-                  ])),
-        _choice(
+                : Row(
+                    children: [
+                      _figure(
+                        'window-lo',
+                        _windowLo,
+                        (v) => _windowLo = v,
+                        unit: 'B',
+                        width: 120,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Text(
+                          '–',
+                          style: TextStyle(color: context.inkSoft),
+                        ),
+                      ),
+                      _figure(
+                        'window-hi',
+                        _windowHi,
+                        (v) => _windowHi = v,
+                        unit: 'B',
+                        width: 120,
+                      ),
+                    ],
+                  ),
+          ),
+          _choice(
             'policy',
             tr('A datagram of a dropped size'),
             tr('Padded past the sizes, or split under them.'),
@@ -1594,107 +1948,158 @@ class _SettingsViewState extends State<SettingsView> {
               'padup': tr('Is padded'),
               'split': tr('Is split'),
             },
-            whenAbsent: 'auto'),
-        _switch(
+            whenAbsent: 'auto',
+          ),
+          _switch(
             'calibrate',
             tr('Keep measuring'),
-            tr('The sizes dropped are found at the start and followed as '
-                'they change.'),
-            whenAbsent: true),
-        _switch('pmtu', tr('Find the largest size that passes whole'),
+            tr(
+              'The sizes dropped are found at the start and followed as '
+              'they change.',
+            ),
+            whenAbsent: true,
+          ),
+          _switch(
+            'pmtu',
+            tr('Find the largest size that passes whole'),
             tr('So that nothing is fragmented on the way.'),
-            whenAbsent: true),
-        _switch(
+            whenAbsent: true,
+          ),
+          _switch(
             'reorder',
             tr('Put packets back in order'),
-            tr('A path that reorders makes the TCP inside resend for '
-                'nothing. Packets in order are not held.'),
-            whenAbsent: true),
-      ]),
+            tr(
+              'A path that reorders makes the TCP inside resend for '
+              'nothing. Packets in order are not held.',
+            ),
+            whenAbsent: true,
+          ),
+        ],
+      ),
     ];
   }
 
   List<Widget> _repair() => [
-        Group(
-            title: tr('Repair packets'),
-            note: tr('Lost packets are rebuilt from repair packets sent '
-                'beside them, with no wait for a resend. Set on both ends.'),
-            children: [
-              _switch('fec_enabled', tr('Send repair packets'),
-                  tr('As many as the loss measured calls for.')),
-              _number('fec_gen', tr('Packets to a group'),
-                  tr('Repairs are made over groups of this many.')),
-              _number(
-                  'fec_min',
-                  tr('Repairs to a group at least'),
-                  tr('Sent even while nothing is lost. 0 leaves a clean path '
-                      'without them.')),
-              Setting(
-                  label: tr('Loss to be left after repair'),
-                  help: tr('What this end may still lose: repairs are added '
-                      'until the loss measured comes under it. Empty: the '
-                      'program\'s own figure.'),
-                  control: _figure('fec_target', _fecTarget, (v) {
-                    _fecTarget = v;
-                    _fecTargetTyped = true;
-                  }, unit: '%')),
-              _switch(
-                  'fec_harq',
-                  tr('Ask again for what repair could not rebuild'),
-                  tr('The other end sends fresh repairs for a group that is '
-                      'still short.'),
-                  whenAbsent: true),
-            ]),
-        Group(
-            title: tr('Pacing'),
-            note: tr('Experimental. Set on both ends.'),
-            children: [
-              _switch(
-                  'cc_enabled',
-                  tr('Pace by delay'),
-                  tr('The rate follows the delay the path adds and not its '
-                      'loss.')),
-              _switch(
-                  'cc_compete',
-                  tr('Hold a share against flows that fill buffers'),
-                  tr('Where others on the path send until it drops.')),
-            ]),
-      ];
+    Group(
+      title: tr('Repair packets'),
+      note: tr(
+        'Lost packets are rebuilt from repair packets sent '
+        'beside them, with no wait for a resend. Set on both ends.',
+      ),
+      children: [
+        _switch(
+          'fec_enabled',
+          tr('Send repair packets'),
+          tr('As many as the loss measured calls for.'),
+        ),
+        _number(
+          'fec_gen',
+          tr('Packets to a group'),
+          tr('Repairs are made over groups of this many.'),
+        ),
+        _number(
+          'fec_min',
+          tr('Repairs to a group at least'),
+          tr(
+            'Sent even while nothing is lost. 0 leaves a clean path '
+            'without them.',
+          ),
+        ),
+        Setting(
+          label: tr('Loss to be left after repair'),
+          help: tr(
+            'What this end may still lose: repairs are added '
+            'until the loss measured comes under it. Empty: the '
+            'program\'s own figure.',
+          ),
+          control: _figure('fec_target', _fecTarget, (v) {
+            _fecTarget = v;
+            _fecTargetTyped = true;
+          }, unit: '%'),
+        ),
+        _switch(
+          'fec_harq',
+          tr('Ask again for what repair could not rebuild'),
+          tr(
+            'The other end sends fresh repairs for a group that is '
+            'still short.',
+          ),
+          whenAbsent: true,
+        ),
+      ],
+    ),
+    Group(
+      title: tr('Pacing'),
+      note: tr('Experimental. Set on both ends.'),
+      children: [
+        _switch(
+          'cc_enabled',
+          tr('Pace by delay'),
+          tr(
+            'The rate follows the delay the path adds and not its '
+            'loss.',
+          ),
+        ),
+        _switch(
+          'cc_compete',
+          tr('Hold a share against flows that fill buffers'),
+          tr('Where others on the path send until it drops.'),
+        ),
+      ],
+    ),
+  ];
 
   List<Widget> _upkeep() => [
-        Group(title: tr('This panel and other tools'), children: [
-          _text(
-              'control',
-              tr('Control address'),
-              tr(
-                  'Where yamabiko answers this panel and other tools. The '
-                  'panel asks at {address}: at another it no longer finds '
-                  'yamabiko.',
-                  {
-                    'address':
-                        controlBase.replaceFirst(RegExp(r'^https?://'), '')
-                  }),
-              hint: '127.0.0.1:9301'),
-          _text('metrics', tr('Metrics address'),
-              tr('Figures for Prometheus at /metrics. Empty: none.'),
-              hint: '127.0.0.1:9302'),
-          _switch('verbose', tr('Say more in the log'),
-              tr('Every decision, for finding a fault.')),
-        ]),
-        Group(title: tr('On a timer'), children: [
-          _duration(
-              'autotune',
-              tr('Tune repair and pacing again every'),
-              tr('Their settings are tried one after another on the path as '
-                  'it is and the best is kept, again this often. Empty: '
-                  'never.')),
-          _duration(
-              'report',
-              tr('Write the path\'s figures to the log every'),
-              tr('Loss, delay and what repair did, as a summary. Empty: '
-                  'never.')),
-        ]),
-      ];
+    Group(
+      title: tr('This panel and other tools'),
+      children: [
+        _text(
+          'control',
+          tr('Control address'),
+          tr(
+            'Where yamabiko answers this panel and other tools. The '
+            'panel asks at {address}: at another it no longer finds '
+            'yamabiko.',
+            {'address': controlBase.replaceFirst(RegExp(r'^https?://'), '')},
+          ),
+          hint: '127.0.0.1:9301',
+        ),
+        _text(
+          'metrics',
+          tr('Metrics address'),
+          tr('Figures for Prometheus at /metrics. Empty: none.'),
+          hint: '127.0.0.1:9302',
+        ),
+        _switch(
+          'verbose',
+          tr('Say more in the log'),
+          tr('Every decision, for finding a fault.'),
+        ),
+      ],
+    ),
+    Group(
+      title: tr('On a timer'),
+      children: [
+        _duration(
+          'autotune',
+          tr('Tune repair and pacing again every'),
+          tr(
+            'Their settings are tried one after another on the path as '
+            'it is and the best is kept, again this often. Empty: '
+            'never.',
+          ),
+        ),
+        _duration(
+          'report',
+          tr('Write the path\'s figures to the log every'),
+          tr(
+            'Loss, delay and what repair did, as a summary. Empty: '
+            'never.',
+          ),
+        ),
+      ],
+    ),
+  ];
 }
 
 /// A group of settings under a heading: what they have in common said once,
@@ -1704,42 +2109,51 @@ class Group extends StatelessWidget {
   final String? note;
   final List<Widget> trailing;
   final List<Widget> children;
-  const Group(
-      {super.key,
-      required this.title,
-      this.note,
-      this.trailing = const [],
-      required this.children});
+  const Group({
+    super.key,
+    required this.title,
+    this.note,
+    this.trailing = const [],
+    required this.children,
+  });
 
   @override
-  Widget build(BuildContext context) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        BarHeading(title,
-            trailing: trailing.isEmpty
-                ? null
-                : Row(mainAxisSize: MainAxisSize.min, children: trailing)),
-        if (note != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Text(note!,
-                style: TextStyle(
-                    fontSize: 12, height: 1.4, color: context.inkSoft)),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      BarHeading(
+        title,
+        trailing: trailing.isEmpty
+            ? null
+            : Row(mainAxisSize: MainAxisSize.min, children: trailing),
+      ),
+      if (note != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text(
+            note!,
+            style: TextStyle(fontSize: 12, height: 1.4, color: context.inkSoft),
           ),
-        Container(
-          decoration: BoxDecoration(
-              color: context.board,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: context.rule)),
-          clipBehavior: Clip.antiAlias,
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        ),
+      Container(
+        decoration: BoxDecoration(
+          color: context.board,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: context.rule),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             for (var i = 0; i < children.length; i++) ...[
               if (i > 0) const Divider(height: 1),
               children[i],
             ],
-          ]),
+          ],
         ),
-      ]);
+      ),
+    ],
+  );
 }
 
 /// One setting: what it is and what it does on the left, its control on the
@@ -1750,49 +2164,62 @@ class Setting extends StatelessWidget {
   final String? help;
   final Widget? control;
   final Widget? below;
-  const Setting(
-      {super.key, required this.label, this.help, this.control, this.below});
+  const Setting({
+    super.key,
+    required this.label,
+    this.help,
+    this.control,
+    this.below,
+  });
 
   @override
   Widget build(BuildContext context) {
     final words = Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label, style: TextStyle(fontSize: 14, color: context.ink)),
-          if (help != null) ...[
-            const SizedBox(height: 3),
-            Text(help!,
-                style: TextStyle(
-                    fontSize: 12, height: 1.35, color: context.inkSoft)),
-          ],
-        ]);
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label, style: TextStyle(fontSize: 14, color: context.ink)),
+        if (help != null) ...[
+          const SizedBox(height: 3),
+          Text(
+            help!,
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.35,
+              color: context.inkSoft,
+            ),
+          ),
+        ],
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: LayoutBuilder(builder: (context, box) {
-        final narrow = box.maxWidth < 520;
-        return Column(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final narrow = box.maxWidth < 520;
+          return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               if (control == null || narrow)
                 words
               else
-                Row(children: [
-                  Expanded(child: words),
-                  const SizedBox(width: 24),
-                  control!,
-                ]),
+                Row(
+                  children: [
+                    Expanded(child: words),
+                    const SizedBox(width: 24),
+                    control!,
+                  ],
+                ),
               if (control != null && narrow) ...[
                 const SizedBox(height: 8),
                 control!,
               ],
-              if (below != null) ...[
-                const SizedBox(height: 10),
-                below!,
-              ],
-            ]);
-      }),
+              if (below != null) ...[const SizedBox(height: 10), below!],
+            ],
+          );
+        },
+      ),
     );
   }
 }
@@ -1804,11 +2231,12 @@ class DurationField extends StatefulWidget {
   final String written;
   final String whenEmpty;
   final ValueChanged<String> onChanged;
-  const DurationField(
-      {super.key,
-      required this.written,
-      this.whenEmpty = '',
-      required this.onChanged});
+  const DurationField({
+    super.key,
+    required this.written,
+    this.whenEmpty = '',
+    required this.onChanged,
+  });
 
   @override
   State<DurationField> createState() => _DurationFieldState();
@@ -1843,41 +2271,46 @@ class _DurationFieldState extends State<DurationField> {
         ),
       );
     }
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      SizedBox(
-        width: 84,
-        child: TextFormField(
-          initialValue: _number,
-          textAlign: TextAlign.right,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(
-              isDense: true, hintText: durationParts(widget.whenEmpty)?.$1),
-          onChanged: (v) {
-            _number = v;
-            _say();
-          },
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 84,
+          child: TextFormField(
+            initialValue: _number,
+            textAlign: TextAlign.right,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: durationParts(widget.whenEmpty)?.$1,
+            ),
+            onChanged: (v) {
+              _number = v;
+              _say();
+            },
+          ),
         ),
-      ),
-      const SizedBox(width: 8),
-      SizedBox(
-        width: 128,
-        child: DropdownButtonFormField<String>(
-          isExpanded: true,
-          initialValue: _unit,
-          decoration: const InputDecoration(isDense: true),
-          items: [
-            DropdownMenuItem(value: 's', child: Text(tr('seconds'))),
-            DropdownMenuItem(value: 'm', child: Text(tr('minutes'))),
-            DropdownMenuItem(value: 'h', child: Text(tr('hours'))),
-          ],
-          onChanged: (v) {
-            setState(() => _unit = v ?? _unit);
-            _say();
-          },
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 128,
+          child: DropdownButtonFormField<String>(
+            isExpanded: true,
+            initialValue: _unit,
+            decoration: const InputDecoration(isDense: true),
+            items: [
+              DropdownMenuItem(value: 's', child: Text(tr('seconds'))),
+              DropdownMenuItem(value: 'm', child: Text(tr('minutes'))),
+              DropdownMenuItem(value: 'h', child: Text(tr('hours'))),
+            ],
+            onChanged: (v) {
+              setState(() => _unit = v ?? _unit);
+              _say();
+            },
+          ),
         ),
-      ),
-    ]);
+      ],
+    );
   }
 }
 
@@ -1888,12 +2321,13 @@ class ListEditor extends StatefulWidget {
   final String hint;
   final String? whenEmpty;
   final ValueChanged<List<String>> onChanged;
-  const ListEditor(
-      {super.key,
-      required this.items,
-      this.hint = '',
-      this.whenEmpty,
-      required this.onChanged});
+  const ListEditor({
+    super.key,
+    required this.items,
+    this.hint = '',
+    this.whenEmpty,
+    required this.onChanged,
+  });
 
   @override
   State<ListEditor> createState() => _ListEditorState();
@@ -1921,45 +2355,55 @@ class _ListEditorState extends State<ListEditor> {
 
   @override
   Widget build(BuildContext context) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (widget.items.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Wrap(spacing: 6, runSpacing: 6, children: [
-                  for (final item in widget.items)
-                    InputChip(
-                      label: Text(item, style: const TextStyle(fontSize: 13)),
-                      visualDensity: VisualDensity.compact,
-                      onDeleted: () =>
-                          widget.onChanged([...widget.items]..remove(item)),
-                    ),
-                ]),
-              )
-            else if (widget.whenEmpty != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(widget.whenEmpty!,
-                    style: TextStyle(fontSize: 12, color: context.inkFaint)),
-              ),
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              SizedBox(
-                width: 240,
-                child: TextField(
-                  controller: _new,
-                  decoration:
-                      InputDecoration(isDense: true, hintText: widget.hint),
-                  onSubmitted: (_) => _add(),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (widget.items.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final item in widget.items)
+                InputChip(
+                  label: Text(item, style: const TextStyle(fontSize: 13)),
+                  visualDensity: VisualDensity.compact,
+                  onDeleted: () =>
+                      widget.onChanged([...widget.items]..remove(item)),
                 ),
-              ),
-              const SizedBox(width: 8),
-              IconButton(
-                  tooltip: tr('Add'),
-                  icon: const Icon(Icons.add, size: 20),
-                  onPressed: _add),
-            ]),
-          ]);
+            ],
+          ),
+        )
+      else if (widget.whenEmpty != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            widget.whenEmpty!,
+            style: TextStyle(fontSize: 12, color: context.inkFaint),
+          ),
+        ),
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 240,
+            child: TextField(
+              controller: _new,
+              decoration: InputDecoration(isDense: true, hintText: widget.hint),
+              onSubmitted: (_) => _add(),
+            ),
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: tr('Add'),
+            icon: const Icon(Icons.add, size: 20),
+            onPressed: _add,
+          ),
+        ],
+      ),
+    ],
+  );
 }
 
 /// Links given whole, one to a line: gives back what was typed, or nothing.
@@ -1981,28 +2425,31 @@ class _LinksDialogState extends State<LinksDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text(tr('Add servers by their links')),
-        content: SizedBox(
-          width: 520,
-          child: TextField(
-            key: const ValueKey('links'),
-            controller: _links,
-            autofocus: true,
-            minLines: 3,
-            maxLines: 8,
-            decoration:
-                InputDecoration(hintText: tr('tsubasa://… one link to a line')),
-          ),
+    title: Text(tr('Add servers by their links')),
+    content: SizedBox(
+      width: 520,
+      child: TextField(
+        key: const ValueKey('links'),
+        controller: _links,
+        autofocus: true,
+        minLines: 3,
+        maxLines: 8,
+        decoration: InputDecoration(
+          hintText: tr('tsubasa://… one link to a line'),
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(tr('Cancel'))),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, _links.text),
-              child: Text(tr('Add'))),
-        ],
-      );
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(tr('Cancel')),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, _links.text),
+        child: Text(tr('Add')),
+      ),
+    ],
+  );
 }
 
 /// A server's fields in a dialog: gives back the fields, or nothing.
@@ -2027,6 +2474,7 @@ class _NodeDialogState extends State<NodeDialog> {
     'obfs_prefix': 'tls',
     'sni': '',
     'look': '',
+    'also': '',
     ...?widget.initial,
   };
   bool _shown = false;
@@ -2037,20 +2485,20 @@ class _NodeDialogState extends State<NodeDialog> {
       ? 'look'
       : (_n['obfs'] == true ? 'obfs' : 'none');
 
-  String get _lookOfTransport =>
-      const {'tcp', 'faketcp'}.contains(_n['transport']) ? 'tls' : 'quic';
+  String get _lookOfTransport => _n['transport'] == 'faketcp' ? 'tls' : 'quic';
 
   void _setDisguise(String d) => setState(() {
-        _n['look'] = d == 'look' ? _lookOfTransport : '';
-        _n['obfs'] = d == 'obfs';
-        _n['obfs_prefix'] = d == 'obfs' ? 'tls' : '';
-      });
+    _n['look'] = d == 'look' ? _lookOfTransport : '';
+    _n['obfs'] = d == 'obfs';
+    _n['obfs_prefix'] = d == 'obfs' ? 'tls' : '';
+  });
 
   void _done() {
-    for (final k in ['name', 'server', 'sni']) {
+    for (final k in ['name', 'server', 'sni', 'also']) {
       _n[k] = '${_n[k]}'.trim();
     }
-    final problem = nodeProblem(_n) ??
+    final problem =
+        nodeProblem(_n) ??
         (widget.taken.contains(_n['name'])
             ? tr('Another server has that name.')
             : null);
@@ -2061,31 +2509,38 @@ class _NodeDialogState extends State<NodeDialog> {
     Navigator.pop(context, _n);
   }
 
-  Widget _field(String key, String label,
-          {String hint = '', bool secret = false, String? helper}) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: TextFormField(
-          key: ValueKey('node-$key'),
-          initialValue: '${_n[key] ?? ''}',
-          obscureText: secret && !_shown,
-          decoration: InputDecoration(
-              isDense: true,
-              labelText: label,
-              hintText: hint,
-              helperText: helper,
-              helperMaxLines: 2,
-              suffixIcon: !secret
-                  ? null
-                  : IconButton(
-                      tooltip: _shown ? tr('Hide') : tr('Show'),
-                      icon: Icon(
-                          _shown ? Icons.visibility_off : Icons.visibility,
-                          size: 18),
-                      onPressed: () => setState(() => _shown = !_shown))),
-          onChanged: (v) => _n[key] = v,
-        ),
-      );
+  Widget _field(
+    String key,
+    String label, {
+    String hint = '',
+    bool secret = false,
+    String? helper,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: TextFormField(
+      key: ValueKey('node-$key'),
+      initialValue: '${_n[key] ?? ''}',
+      obscureText: secret && !_shown,
+      decoration: InputDecoration(
+        isDense: true,
+        labelText: label,
+        hintText: hint,
+        helperText: helper,
+        helperMaxLines: 2,
+        suffixIcon: !secret
+            ? null
+            : IconButton(
+                tooltip: _shown ? tr('Hide') : tr('Show'),
+                icon: Icon(
+                  _shown ? Icons.visibility_off : Icons.visibility,
+                  size: 18,
+                ),
+                onPressed: () => setState(() => _shown = !_shown),
+              ),
+      ),
+      onChanged: (v) => _n[key] = v,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -2096,81 +2551,111 @@ class _NodeDialogState extends State<NodeDialog> {
         width: 460,
         child: SingleChildScrollView(
           child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: 4),
-                _field('name', tr('Name'), hint: tr('what to call it')),
-                _field('server', tr('Address'), hint: 'example.org:443'),
-                _field('password', tr('Password'),
-                    secret: true,
-                    helper: tr('Empty: the password the exits share.')),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: DropdownButtonFormField<String>(
-                    key: const ValueKey('node-transport'),
-                    isExpanded: true,
-                    initialValue: transport,
-                    decoration: InputDecoration(
-                        isDense: true, labelText: tr('Transport')),
-                    items: [
-                      const DropdownMenuItem(value: 'udp', child: Text('UDP')),
-                      const DropdownMenuItem(value: 'tcp', child: Text('TCP')),
-                      DropdownMenuItem(
-                          value: 'faketcp', child: Text(tr('Fake-TCP'))),
-                      DropdownMenuItem(
-                          value: 'faketcp-auto',
-                          child: Text(tr('UDP, then fake-TCP if it stops'))),
-                    ],
-                    onChanged: (v) => setState(() {
-                      _n['transport'] = v ?? transport;
-                      // A look is of its transport: QUIC over UDP, TLS over TCP.
-                      if (_disguise == 'look') _n['look'] = _lookOfTransport;
-                    }),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 4),
+              _field('name', tr('Name'), hint: tr('what to call it')),
+              _field('server', tr('Address'), hint: 'example.org:443'),
+              _field(
+                'password',
+                tr('Password'),
+                secret: true,
+                helper: tr('Empty: the password the exits share.'),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: DropdownButtonFormField<String>(
+                  key: const ValueKey('node-transport'),
+                  isExpanded: true,
+                  initialValue: transport,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    labelText: tr('Transport'),
                   ),
+                  items: [
+                    const DropdownMenuItem(value: 'udp', child: Text('UDP')),
+                    DropdownMenuItem(
+                      value: 'faketcp',
+                      child: Text(tr('Fake-TCP')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'faketcp-auto',
+                      child: Text(tr('UDP, then fake-TCP if it stops')),
+                    ),
+                  ],
+                  onChanged: (v) => setState(() {
+                    _n['transport'] = v ?? transport;
+                    // A look is of its transport: QUIC over UDP, TLS under
+                    // TCP headers.
+                    if (_disguise == 'look') _n['look'] = _lookOfTransport;
+                  }),
                 ),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: DropdownButtonFormField<String>(
-                    key: ValueKey('node-disguise:$transport'),
-                    isExpanded: true,
-                    initialValue: _disguise,
-                    decoration: InputDecoration(
-                        isDense: true, labelText: tr('Disguise')),
-                    items: [
-                      DropdownMenuItem(value: 'none', child: Text(tr('None'))),
-                      DropdownMenuItem(
-                          value: 'obfs', child: Text(tr('Obfuscation'))),
-                      DropdownMenuItem(
-                          value: 'look',
-                          child: Text(tr('{look} look',
-                              {'look': _lookOfTransport.toUpperCase()}))),
-                    ],
-                    onChanged: (v) => _setDisguise(v ?? _disguise),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: DropdownButtonFormField<String>(
+                  key: ValueKey('node-disguise:$transport'),
+                  isExpanded: true,
+                  initialValue: _disguise,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    labelText: tr('Disguise'),
                   ),
+                  items: [
+                    DropdownMenuItem(value: 'none', child: Text(tr('None'))),
+                    DropdownMenuItem(
+                      value: 'obfs',
+                      child: Text(tr('Obfuscation')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'look',
+                      child: Text(
+                        tr('{look} look', {
+                          'look': _lookOfTransport.toUpperCase(),
+                        }),
+                      ),
+                    ),
+                  ],
+                  onChanged: (v) => _setDisguise(v ?? _disguise),
                 ),
-                if (_disguise == 'look')
-                  _field('sni', tr('The site the look asks for'),
-                      hint: 'www.example.org')
-                else if (transport == 'tcp')
-                  _field('sni', tr('TLS server name'),
-                      hint: 'www.example.com',
-                      helper: tr('Named, the TCP stream is wrapped in TLS that '
-                          'asks for it. Empty, plain TCP.')),
-                if (_problem != null)
-                  Text(_problem!,
-                      key: const ValueKey('node-problem'),
-                      style: TextStyle(fontSize: 12, color: context.stopped)),
-              ]),
+              ),
+              if (_disguise == 'look')
+                _field(
+                  'sni',
+                  tr('The site the look asks for'),
+                  hint: 'www.example.org',
+                ),
+              _field(
+                'also',
+                tr('Further ways (also)'),
+                hint: '2001:db8::7, 192.0.2.8:16000',
+                helper: tr(
+                  'Other addresses of the same server, by '
+                  'commas: a bare address takes its ports, an '
+                  'address with a port is that way only.',
+                ),
+              ),
+              if (_problem != null)
+                Text(
+                  _problem!,
+                  key: const ValueKey('node-problem'),
+                  style: TextStyle(fontSize: 12, color: context.stopped),
+                ),
+            ],
+          ),
         ),
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+          onPressed: () => Navigator.pop(context),
+          child: Text(tr('Cancel')),
+        ),
         FilledButton(
-            key: const ValueKey('node-done'),
-            onPressed: _done,
-            child: Text(widget.initial == null ? tr('Add') : tr('Done'))),
+          key: const ValueKey('node-done'),
+          onPressed: _done,
+          child: Text(widget.initial == null ? tr('Add') : tr('Done')),
+        ),
       ],
     );
   }

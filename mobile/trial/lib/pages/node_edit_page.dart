@@ -25,10 +25,13 @@ class _NodeEditPageState extends State<NodeEditPage> {
   late final TextEditingController _hop;
   late final TextEditingController _sni;
   late final TextEditingController _tun;
+  late final TextEditingController _also;
 
   String _obfs = 'quic'; // quic | tls | none
   String _look = ''; // '' | chrome — 握手伪装 (Chrome QUIC/TLS handshake)
-  String _transport = 'auto'; // auto | udp | tcp
+  // No transport choice since 312 (UDP only); an imported faketcp node
+  // keeps its transport through an edit, it just is not offered here.
+  String _transport = 'udp';
   int _paths = 4;
   bool _advOpen = false;
   bool _obscure = true;
@@ -45,6 +48,8 @@ class _NodeEditPageState extends State<NodeEditPage> {
     _hop = TextEditingController(text: ex?.hop ?? '15000-15999');
     _sni = TextEditingController(text: ex?.sni ?? '');
     _tun = TextEditingController(text: ex?.tunAddr ?? '');
+    _also = TextEditingController(text: ex?.also ?? '');
+    _sni.addListener(() => setState(() {})); // the look-SNI warning follows
     if (ex != null) {
       _obfs = !ex.obfs ? 'none' : (ex.obfsPrefix == 'tls' ? 'tls' : 'quic');
       _look = ex.look.isNotEmpty ? 'chrome' : '';
@@ -61,6 +66,7 @@ class _NodeEditPageState extends State<NodeEditPage> {
     _hop.dispose();
     _sni.dispose();
     _tun.dispose();
+    _also.dispose();
     super.dispose();
   }
 
@@ -91,6 +97,15 @@ class _NodeEditPageState extends State<NodeEditPage> {
       _toast('Chrome 握手需要填写域名（SNI）');
       return;
     }
+    final also = normalizeAlso(_also.text);
+    if (also == null) {
+      _toast('备用地址应为 IP、域名或带 :端口，逗号分隔（如 2001:db8::7）');
+      return;
+    }
+    if (also.isNotEmpty && (widget.existing?.via ?? '').isNotEmpty) {
+      _toast('备用地址与中继链不能同时用：它指的是出口本身，中继节点请留空');
+      return;
+    }
     var name = _name.text.trim();
     if (name.isEmpty) name = server.substring(0, i);
     final n = NodeConfig(
@@ -106,8 +121,9 @@ class _NodeEditPageState extends State<NodeEditPage> {
       hop: hop,
       fec: widget.existing?.fec ?? true,
       sni: sni,
-      look: _look.isEmpty ? '' : (_transport == 'tcp' ? 'tls' : 'quic'),
+      look: _look.isEmpty ? '' : (_transport == 'faketcp' ? 'tls' : 'quic'),
       via: widget.existing?.via ?? '',
+      also: also,
     );
     final s = AppState.instance;
     if (_editing) {
@@ -268,16 +284,6 @@ class _NodeEditPageState extends State<NodeEditPage> {
                     ),
                     const Divider(height: 1),
                   ],
-                  _choiceRow(
-                    context,
-                    '传输策略',
-                    _transportLabel,
-                    const ['auto', 'udp', 'tcp'],
-                    const ['自动（UDP 优先）', 'UDP', 'TCP'],
-                    (v) => setState(() => _transport = v),
-                    _transport,
-                  ),
-                  const Divider(height: 1),
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Row(
@@ -337,8 +343,30 @@ class _NodeEditPageState extends State<NodeEditPage> {
                     controller: _sni,
                     autocorrect: false,
                     decoration: const InputDecoration(
-                      labelText: 'TLS 域名 (SNI)',
-                      hintText: '可选，TCP 回落校验',
+                      labelText: '握手域名 (SNI)',
+                      hintText: 'Chrome 握手时填写，如 www.apple.com',
+                      border: InputBorder.none,
+                    ),
+                  ),
+                  if (_look.isNotEmpty && isBlockedLookSni(_sni.text))
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        '提醒：google / youtube / facebook 这类被拦的名字做握手域名，'
+                        '312 的会话休眠后回来可能卡几分钟；换 apple / timeout / gov.uk 这类名字更稳。',
+                        style: TextStyle(fontSize: 12, color: Colors.orange),
+                      ),
+                    ),
+                  const Divider(height: 1),
+                  TextField(
+                    controller: _also,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                      labelText: '备用地址 (also)',
+                      hintText: '如 2001:db8::7、192.0.2.8:16000 或域名，逗号分隔',
+                      helperText:
+                          '同一出口的其它地址，一条不通走另一条。裸 IP 跟主地址同端口段（端口跳跃一起跳）；'
+                          '带端口的只走那个端口。中继链节点不能填。',
                       border: InputBorder.none,
                     ),
                   ),
@@ -365,10 +393,6 @@ class _NodeEditPageState extends State<NodeEditPage> {
 
   String get _obfsLabel =>
       _obfs == 'quic' ? 'QUIC（推荐）' : (_obfs == 'tls' ? 'TLS' : '关闭');
-
-  String get _transportLabel => _transport == 'auto'
-      ? '自动（UDP 优先）'
-      : (_transport == 'udp' ? 'UDP' : 'TCP');
 
   Widget _stepBtn(IconData icon, VoidCallback onTap) {
     return InkWell(

@@ -20,7 +20,7 @@ void main() {
       expect(n.hop, '15000-15999');
       expect(n.paths, 4);
       expect(n.sni, 'example.com');
-      expect(n.transport, 'auto');
+      expect(n.transport, 'udp');
     });
 
     test('toLink round-trips through fromLink', () {
@@ -31,7 +31,7 @@ void main() {
         hop: '15000-15999',
         sni: 'example.org',
         paths: 6,
-        transport: 'tcp',
+        transport: 'faketcp',
         obfsPrefix: 'tls',
       );
       final back = NodeConfig.fromLink(src.toLink());
@@ -61,7 +61,7 @@ void main() {
         hop: '15000-15999',
         paths: 4,
       );
-      expect(n.featureTags, ['QUIC 伪装', '4 路并发', '端口跳跃']);
+      expect(n.featureTags, ['QUIC 伪装', '4 路并发', '端口 15000-15999']);
 
       const quiet = NodeConfig(
         name: 'n',
@@ -164,8 +164,8 @@ void main() {
         RegExp(r'exits = \["n~1=198\.51\.100\.10:\d+", ').hasMatch(spread),
         isTrue,
       );
-      // 自动: UDP first, TCP/TLS when UDP does not answer — the core's auto.
-      expect(one, contains('transport = "auto"'));
+      // UDP only since 312.
+      expect(one, contains('transport = "udp"'));
       expect(
         buildConfig(
           const NodeConfig(
@@ -178,6 +178,121 @@ void main() {
         ),
         contains('transport = "udp"'),
       );
+    });
+  });
+
+  group('also 与旧 transport 迁移', () {
+    test('also= round-trips through link, json and config', () {
+      final n = NodeConfig.fromLink(
+        'tsubasa://pw@192.0.2.7:15300?also=2001:db8::7,192.0.2.8:16000#Home',
+      );
+      expect(n, isNotNull);
+      expect(n!.also, '2001:db8::7,192.0.2.8:16000');
+      expect(n.alsoUsable, isTrue);
+      expect(n.featureTags, contains('备用地址'));
+      final back = NodeConfig.fromLink(n.toLink());
+      expect(back!.also, n.also);
+      expect(NodeConfig.fromJson(n.toJson()).also, n.also);
+      // Exits mode keeps 端口跳跃, and also rides beside the exits.
+      final cfg = buildConfig(
+        n.copyWith(hop: '15000-15999'),
+        split: SplitMode.rule,
+      );
+      expect(cfg, contains('also = "2001:db8::7,192.0.2.8:16000"'));
+      expect(cfg, contains('exits = ['));
+      expect(n.alsoProbeAddrs, ['[2001:db8::7]:15300', '192.0.2.8:16000']);
+    });
+
+    test('also beside via is not carried', () {
+      const n = NodeConfig(
+        name: 'r',
+        server: '192.0.2.1:15300',
+        password: 'p',
+        via: 'chain',
+        also: '192.0.2.8',
+      );
+      expect(n.alsoUsable, isFalse);
+      expect(n.toLink(), isNot(contains('also=')));
+      expect(buildConfig(n, split: SplitMode.rule), isNot(contains('also =')));
+    });
+
+    test('normalizeAlso rejects bad names and bad ports', () {
+      expect(normalizeAlso(''), '');
+      expect(
+        normalizeAlso(' 192.0.2.8 , [2001:db8::7]:16000 '),
+        '192.0.2.8,[2001:db8::7]:16000',
+      );
+      expect(normalizeAlso('example.com'), 'example.com');
+      expect(normalizeAlso('bad_host!.example'), isNull);
+      expect(normalizeAlso('192.0.2.8:0'), isNull);
+      expect(normalizeAlso('192.0.2.8:70000'), isNull);
+    });
+
+    test('tcp/auto nodes read as udp, tls look as quic', () {
+      for (final t in ['tcp', 'auto']) {
+        final n = NodeConfig.fromLink(
+          'tsubasa://pw@h:443?transport=$t&look=tls&sni=www.example.org#A',
+        );
+        expect(n!.transport, 'udp');
+        expect(n.look, 'quic');
+        final stored = NodeConfig.fromJson({
+          'name': 'A',
+          'server': 'h:443',
+          'password': 'p',
+          'transport': t,
+          'look': 'tls',
+          'sni': 'www.example.org',
+        });
+        expect(stored.transport, 'udp');
+        expect(stored.look, 'quic');
+      }
+    });
+
+    test('streams.udp reaches the generated config, default off', () {
+      const n = NodeConfig(name: 'n', server: 'h:15300', password: 'p');
+      expect(
+        buildConfig(n, split: SplitMode.rule),
+        contains('[streams]\ntcp = true\nudp = false'),
+      );
+      expect(
+        buildConfig(n, split: SplitMode.rule, streamsUdp: true),
+        contains('[streams]\ntcp = true\nudp = true'),
+      );
+    });
+
+    test('a named also way round-trips and resolves into the config', () {
+      expect(normalizeAlso('ways.example:16000,backup.example'), isNotNull);
+      expect(normalizeAlso('bad_host!.example'), isNull);
+      final n = NodeConfig.fromLink(
+        'tsubasa://pw@exit.example:15300?also=ways.example:16000#Home',
+      );
+      expect(n!.also, 'ways.example:16000');
+      expect(NodeConfig.fromLink(n.toLink())!.also, n.also);
+      // Resolved before the tunnel (last-known where DNS failed): the
+      // generated TOML carries addresses for the server and the way,
+      // so no DNS for either walks into the tunnel.
+      final toml = buildConfig(
+        n,
+        split: SplitMode.global,
+        resolvedHosts: const {
+          'exit.example': ['192.0.2.7'],
+          'ways.example': ['192.0.2.8', '2001:db8::8'],
+        },
+      );
+      expect(toml, contains('Home=192.0.2.7:15300'));
+      expect(toml, contains('also = "192.0.2.8:16000,[2001:db8::8]:16000"'));
+      // Unresolved, the name stays: the core resolves it pre-adapter.
+      final bare = buildConfig(n, split: SplitMode.global);
+      expect(bare, contains('also = "ways.example:16000"'));
+    });
+
+    test('blocked look SNI names are recognised', () {
+      expect(isBlockedLookSni('www.google.com'), isTrue);
+      expect(isBlockedLookSni('www.youtube.com'), isTrue);
+      expect(isBlockedLookSni('graph.facebook.com'), isTrue);
+      expect(isBlockedLookSni('www.apple.com'), isFalse);
+      expect(isBlockedLookSni('www.timeout.com'), isFalse);
+      expect(isBlockedLookSni('www.gov.uk'), isFalse);
     });
   });
 

@@ -49,8 +49,8 @@ func TestParseYamabikoTransport(t *testing.T) {
 	}{
 		{"", "udp", true},
 		{" UDP ", "udp", true},
-		{"tcp", "tcp", true},
-		{"auto", "auto", true},
+		{"tcp", "udp", true}, // the TCP channel of before 312
+		{"auto", "udp", true},
 		{"faketcp", "faketcp", true},
 		{"faketcp-auto", "faketcp-auto", true},
 		{"bogus", "", false},
