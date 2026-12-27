@@ -13,7 +13,6 @@ import android.net.IpPrefix
 import android.net.VpnService
 import android.os.Build
 import java.net.InetAddress
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.system.Os
@@ -26,7 +25,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.ClosedByInterruptException
