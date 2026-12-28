@@ -166,7 +166,7 @@ class _NodeEditPageState extends State<NodeEditPage> {
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: YamabikoColors.green,
+                color: YamabikoColors.accent,
               ),
             ),
           ),
@@ -221,7 +221,7 @@ class _NodeEditPageState extends State<NodeEditPage> {
                     suffixIcon: IconButton(
                       icon: Icon(
                         _obscure ? Icons.visibility_off : Icons.visibility,
-                        color: YamabikoColors.green,
+                        color: YamabikoColors.accent,
                         size: 20,
                       ),
                       onPressed: () => setState(() => _obscure = !_obscure),
@@ -254,7 +254,7 @@ class _NodeEditPageState extends State<NodeEditPage> {
                           _advOpen
                               ? Icons.keyboard_arrow_up
                               : Icons.keyboard_arrow_down,
-                          color: YamabikoColors.green,
+                          color: YamabikoColors.accent,
                         ),
                       ],
                     ),
@@ -403,10 +403,10 @@ class _NodeEditPageState extends State<NodeEditPage> {
         height: 30,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: YamabikoColors.greenSoft,
+          color: YamabikoColors.accentSoft,
           borderRadius: BorderRadius.circular(8),
         ),
-        child: Icon(icon, size: 16, color: YamabikoColors.green),
+        child: Icon(icon, size: 16, color: YamabikoColors.accent),
       ),
     );
   }
@@ -432,7 +432,7 @@ class _NodeEditPageState extends State<NodeEditPage> {
                   ListTile(
                     title: Text(labels[i]),
                     trailing: values[i] == current
-                        ? Icon(Icons.check, color: YamabikoColors.green)
+                        ? Icon(Icons.check, color: YamabikoColors.accent)
                         : null,
                     onTap: () => Navigator.of(ctx).pop(values[i]),
                   ),

@@ -206,7 +206,7 @@ class _DistributionCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _Legend(
-                      color: YamabikoColors.green,
+                      color: YamabikoColors.accent,
                       label: '代理',
                       value: formatBytes(t.proxyTotal),
                       share: t.total == 0 ? 0 : t.proxyTotal / t.total,
@@ -306,7 +306,7 @@ class _IndexRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-      leading: Icon(icon, color: YamabikoColors.green, size: 22),
+      leading: Icon(icon, color: YamabikoColors.accent, size: 22),
       title: Text(
         title,
         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
@@ -853,7 +853,7 @@ class _HostRow extends StatelessWidget {
                         widthFactor: share.clamp(0.0, 1.0),
                         child: Container(
                           height: 3,
-                          color: YamabikoColors.green,
+                          color: YamabikoColors.accent,
                         ),
                       ),
                     ],
@@ -929,7 +929,7 @@ class _HourBarsPainter extends CustomPainter {
     final n = hours.length;
     final gap = 4.0;
     final w = (size.width - gap * (n - 1)) / n;
-    final accent = YamabikoColors.green;
+    final accent = YamabikoColors.accent;
     final soft = accent.withValues(alpha: 0.28);
     for (var i = 0; i < n; i++) {
       final h = hours[i];
@@ -979,7 +979,7 @@ class _DonutPainter extends CustomPainter {
       stroke,
       -math.pi / 2,
       total == 0 ? 0 : proxy / total * 2 * math.pi,
-      YamabikoColors.green,
+      YamabikoColors.accent,
     );
     _arc(
       canvas,
@@ -1054,7 +1054,7 @@ class _DayBarsPainter extends CustomPainter {
         Rect.fromLTWH(x, size.height - h, w, h),
         const Radius.circular(6),
       );
-      canvas.drawRRect(r, Paint()..color = YamabikoColors.green);
+      canvas.drawRRect(r, Paint()..color = YamabikoColors.accent);
     }
   }
 
@@ -1103,7 +1103,7 @@ class _AppRow extends StatelessWidget {
                         widthFactor: share.clamp(0.0, 1.0),
                         child: Container(
                           height: 3,
-                          color: YamabikoColors.green,
+                          color: YamabikoColors.accent,
                         ),
                       ),
                     ],

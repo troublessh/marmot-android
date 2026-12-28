@@ -1,8 +1,10 @@
-// Yamabiko Android client — the 设置 (settings) page.
+// Zbasa (marmot-android) — the 设置 (settings) page.
 //
-// Kept short since 2.6.0: 外观与主题 on top, then one 分流与代理 card holding
-// the three entries that used to have a section each (分流规则, 分应用代理,
-// 规则库), then 流量 (IP 归属查询), 运行诊断, 设计 and 版本与更新.
+// Grouped into three cards aligned with the cross-repo visual system:
+//   1. 外观与主题 — theme mode, seven Shinkansen palettes, and 设计参数.
+//   2. 连接与协议 — routing rules, per-app proxy, per-app node hint, battery
+//      saver, UDP datagrams-over-streams, and IP lookup.
+//   3. 系统与关于 — diagnostic logs and update check.
 
 import 'package:flutter/material.dart';
 
@@ -33,6 +35,7 @@ class _SettingsPageState extends State<SettingsPage> {
       listenable: AppState.instance,
       builder: (context, _) {
         final s = AppState.instance;
+        final accent = YamabikoColors.accentFor(context);
         return SafeArea(
           bottom: false,
           child: Column(
@@ -42,13 +45,11 @@ class _SettingsPageState extends State<SettingsPage> {
               Expanded(
                 child: ListView(
                   padding: EdgeInsets.only(
-                    // First section label carries 16pt of its own; the
-                    // remainder aligns the gap under the header with the
-                    // 状态 page (see kPageHeaderContentGap).
                     top: kPageHeaderContentGap - 16,
                     bottom: MediaQuery.paddingOf(context).bottom + 104,
                   ),
                   children: [
+                    // ---- 1. 外观与主题 ----
                     const _SectionLabel('外观与主题'),
                     AppCard(
                       child: Column(
@@ -78,10 +79,23 @@ class _SettingsPageState extends State<SettingsPage> {
                               },
                             ),
                           ),
+                          const SizedBox(height: 8),
+                          const Divider(height: 1),
+                          Material(
+                            type: MaterialType.transparency,
+                            child: _Entry(
+                              icon: Icons.tune,
+                              title: '设计参数',
+                              subtitle: '圆角 · 间距 · 字号 · 阴影 · 玻璃材质',
+                              onTap: () => _push(const DesignPage()),
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                    const _SectionLabel('分流与代理'),
+
+                    // ---- 2. 连接与协议 ----
+                    const _SectionLabel('连接与协议'),
                     AppCard(
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Material(
@@ -101,153 +115,150 @@ class _SettingsPageState extends State<SettingsPage> {
                               subtitle: _perAppLine(s),
                               onTap: () => _push(const PerAppPage()),
                             ),
+                            const Divider(height: 1, indent: 16, endIndent: 16),
+                            ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              leading: Icon(
+                                Icons.push_pin_outlined,
+                                color: accent,
+                                size: 22,
+                              ),
+                              title: const Text(
+                                '应用单独节点',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(
+                                s.perAppNode.isEmpty
+                                    ? '在「状态 → 分流节点」中为指定应用绑定独立隧道'
+                                    : '已指定 ${s.perAppNode.length} 个应用，可在「状态」或「节点 → 应用节点」管理',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: YamabikoColors.muted(context),
+                                ),
+                              ),
+                            ),
+                            const Divider(height: 1, indent: 16, endIndent: 16),
+                            SwitchListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              value: s.batterySaver,
+                              onChanged: s.setBatterySaver,
+                              title: const Text(
+                                '省电模式',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: const Text(
+                                '可选：单路径 · 关闭修复包 · 不跳端口 · 停用 IP 归属查询（会降速）',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
+                            const Divider(height: 1, indent: 16, endIndent: 16),
+                            SwitchListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              value: s.streamsUdp,
+                              onChanged: s.setStreamsUdp,
+                              title: const Text(
+                                'UDP 以数据报经流传输',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: const Text(
+                                '默认关：UDP 走隧道包（使用修复包）。建议服务端升至 312 后再开启',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
+                            const Divider(height: 1, indent: 16, endIndent: 16),
+                            SwitchListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              value: s.ipLookup,
+                              onChanged: s.setIpLookup,
+                              title: const Text(
+                                'IP 归属查询',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: const Text(
+                                '将无域名的地址交由 ip-api.com 标注归属，离线时仅显示 IP',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
                           ],
                         ),
                       ),
                     ),
-                    const _SectionLabel('省电'),
+
+                    // ---- 3. 系统与关于 ----
+                    const _SectionLabel('系统与关于'),
                     AppCard(
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Material(
                         type: MaterialType.transparency,
-                        child: SwitchListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                          ),
-                          value: s.batterySaver,
-                          onChanged: s.setBatterySaver,
-                          title: const Text(
-                            '省电模式',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
+                        child: Column(
+                          children: [
+                            _Entry(
+                              icon: Icons.bug_report_outlined,
+                              title: '诊断日志',
+                              subtitle: '查看握手、路由与隧道核心输出',
+                              onTap: () => _push(const LogsPage()),
                             ),
-                          ),
-                          subtitle: const Text(
-                            '可选：单路径 · 关 FEC · 不跳端口 · 停用 ip-api（会降速）；默认关，后台也保持满速',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const _SectionLabel('传输'),
-                    AppCard(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: SwitchListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                          ),
-                          value: s.streamsUdp,
-                          onChanged: s.setStreamsUdp,
-                          title: const Text(
-                            'UDP 走 streams',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          subtitle: const Text(
-                            '默认关：UDP 走隧道包（吃 FEC）。旧服务端可能不收，建议出口升到 312 后再开',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const _SectionLabel('流量'),
-                    AppCard(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: SwitchListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                          ),
-                          value: s.ipLookup,
-                          onChanged: s.setIpLookup,
-                          title: const Text(
-                            'IP 归属查询',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          subtitle: const Text(
-                            '把没有域名的地址交给 ip-api.com 标注归属，离线时退回只显示 IP',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const _SectionLabel('运行诊断'),
-                    AppCard(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: _Entry(
-                          icon: Icons.bug_report_outlined,
-                          title: '诊断日志',
-                          onTap: () => _push(const LogsPage()),
-                        ),
-                      ),
-                    ),
-                    const _SectionLabel('设计'),
-                    AppCard(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: _Entry(
-                          icon: Icons.tune,
-                          title: '设计参数',
-                          subtitle: '圆角 · 间距 · 字号 · 阴影 · 玻璃材质，随时可调',
-                          onTap: () => _push(const DesignPage()),
-                        ),
-                      ),
-                    ),
-                    const _SectionLabel('版本与更新'),
-                    AppCard(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                          ),
-                          leading: Icon(
-                            Icons.system_update_outlined,
-                            color: YamabikoColors.green,
-                            size: 22,
-                          ),
-                          title: const Text(
-                            '检查更新',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          subtitle: Text(
-                            updateLine(s),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: YamabikoColors.muted(context),
-                            ),
-                          ),
-                          trailing: s.updateChecking
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : Icon(
-                                  Icons.chevron_right,
+                            const Divider(height: 1, indent: 16, endIndent: 16),
+                            ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              leading: Icon(
+                                Icons.system_update_outlined,
+                                color: accent,
+                                size: 22,
+                              ),
+                              title: const Text(
+                                '检查更新',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(
+                                updateLine(s),
+                                style: TextStyle(
+                                  fontSize: 12,
                                   color: YamabikoColors.muted(context),
                                 ),
-                          onTap: s.updateChecking
-                              ? null
-                              : () => onUpdateTap(context),
+                              ),
+                              trailing: s.updateChecking
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : Icon(
+                                      Icons.chevron_right,
+                                      color: YamabikoColors.muted(context),
+                                    ),
+                              onTap: s.updateChecking
+                                  ? null
+                                  : () => onUpdateTap(context),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -289,7 +300,7 @@ class _Entry extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-      leading: Icon(icon, color: YamabikoColors.green, size: 22),
+      leading: Icon(icon, color: YamabikoColors.accentFor(context), size: 22),
       title: Text(
         title,
         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
@@ -329,8 +340,7 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-/// One palette swatch: a colour dot over its name, a ring when picked. Seven
-/// of them fit one row (they used to be a 4-row grid of cards).
+/// One palette swatch: a colour dot over its name, a ring when picked.
 class _PaletteDot extends StatelessWidget {
   final YamabikoPalette palette;
   final bool selected;
@@ -343,6 +353,7 @@ class _PaletteDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = YamabikoColors.accentFor(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -356,7 +367,7 @@ class _PaletteDot extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: selected ? YamabikoColors.green : Colors.transparent,
+                  color: selected ? accent : Colors.transparent,
                   width: 2.5,
                 ),
               ),
@@ -377,11 +388,9 @@ class _PaletteDot extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 10,
+                fontSize: 11,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected
-                    ? YamabikoColors.green
-                    : YamabikoColors.muted(context),
+                color: selected ? accent : YamabikoColors.muted(context),
               ),
             ),
           ],

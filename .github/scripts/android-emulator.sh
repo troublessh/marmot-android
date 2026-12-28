@@ -33,9 +33,9 @@ adb shell chmod 755 /data/local/tmp/httpget
 # keep granting it while the test's own install runs.
 flutter build apk --debug
 adb install -r build/app/outputs/flutter-apk/app-debug.apk
-adb shell appops set dev.yamabiko.yamabiko_trial ACTIVATE_VPN allow
+adb shell appops set dev.zbasa.app ACTIVATE_VPN allow
 ( for _ in $(seq 1 90); do
-    adb shell appops set dev.yamabiko.yamabiko_trial ACTIVATE_VPN allow 2>/dev/null || true
+    adb shell appops set dev.zbasa.app ACTIVATE_VPN allow 2>/dev/null || true
     sleep 1
   done ) &
 GRANT_PID=$!

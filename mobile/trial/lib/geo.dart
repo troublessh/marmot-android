@@ -138,6 +138,12 @@ const Map<String, String> _countryNamesZh = {
   'mo': '澳门', 'rs': '塞尔维亚',
 };
 
+/// Chinese country/region name for an ISO alpha-2 code (case-insensitive).
+String? countryNameZh(String? code) {
+  if (code == null || code.isEmpty) return null;
+  return _countryNamesZh[code.toLowerCase()];
+}
+
 /// 「🇭🇰 香港」 for a name, or null when no country reads out of it.
 String? nodeCountryLabel(String name) {
   final code = _countryCode(name);

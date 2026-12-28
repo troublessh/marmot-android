@@ -80,7 +80,7 @@ String nameReasonLabel(String verdict, String by) {
 }
 
 Color _verdictColor(BuildContext context, String verdict) => switch (verdict) {
-  'direct' || 'domestic' => YamabikoColors.green,
+  'direct' || 'domestic' => YamabikoColors.accent,
   'proxy' || 'foreign' => YamabikoColors.orange,
   'block' => YamabikoColors.red,
   _ => YamabikoColors.muted(context),
@@ -372,7 +372,7 @@ class _NamesViewState extends State<_NamesView> {
                       child: Text(
                         '立即更新',
                         style: TextStyle(
-                          color: YamabikoColors.green,
+                          color: YamabikoColors.accent,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -857,7 +857,7 @@ class _LanesView extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 trailing: cur == n.name
-                    ? Icon(Icons.check, color: YamabikoColors.green, size: 20)
+                    ? Icon(Icons.check, color: YamabikoColors.accent, size: 20)
                     : null,
                 onTap: () => Navigator.of(ctx).pop(n.name),
               ),

@@ -144,7 +144,7 @@ class FeatureTag extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: green
-            ? YamabikoColors.greenSoft
+            ? YamabikoColors.accentSoftFor(context)
             : (dark ? YamabikoColors.tileDark : YamabikoColors.tile),
         borderRadius: BorderRadius.circular(999),
       ),
@@ -153,7 +153,9 @@ class FeatureTag extends StatelessWidget {
         style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: green ? YamabikoColors.green : YamabikoColors.muted(context),
+          color: green
+              ? YamabikoColors.accentFor(context)
+              : YamabikoColors.muted(context),
         ),
       ),
     );
@@ -181,7 +183,7 @@ class MetricTile extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
         color: highlight
-            ? (dark ? const Color(0xFF17301F) : YamabikoColors.greenSoft)
+            ? YamabikoColors.accentSoftFor(context)
             : (dark ? YamabikoColors.cardDark : YamabikoColors.card),
         borderRadius: BorderRadius.circular(18),
       ),
@@ -204,7 +206,7 @@ class MetricTile extends StatelessWidget {
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
-                color: highlight ? YamabikoColors.green : null,
+                color: highlight ? YamabikoColors.accentFor(context) : null,
               ),
               maxLines: 1,
             ),
@@ -275,7 +277,7 @@ class SegmentedControl<T> extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected
-              ? YamabikoColors.green
+              ? YamabikoColors.accent
               : (dark ? YamabikoColors.tileDark : YamabikoColors.tile),
           borderRadius: BorderRadius.circular(
             22 * Design.instance.tokens.radius,
@@ -344,7 +346,7 @@ class ThemeToggle extends StatelessWidget {
             height: 42,
             child: Icon(
               dark ? Icons.wb_sunny_outlined : Icons.nightlight_round,
-              color: YamabikoColors.green,
+              color: YamabikoColors.accent,
               size: 20,
             ),
           ),

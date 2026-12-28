@@ -317,7 +317,7 @@ class _PerAppPageState extends State<PerAppPage> {
                     style: TextStyle(
                       fontSize: 12,
                       // Palette accent (blue by default), despite the name.
-                      color: YamabikoColors.green,
+                      color: YamabikoColors.accent,
                     ),
                   ),
                 ),
@@ -376,7 +376,7 @@ class _PerAppPageState extends State<PerAppPage> {
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(999),
                       borderSide: BorderSide(
-                        color: YamabikoColors.green.withValues(alpha: 0.7),
+                        color: YamabikoColors.accent.withValues(alpha: 0.7),
                       ),
                     ),
                   ),
@@ -480,7 +480,7 @@ class _AppRow extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       // Palette accent (blue by default), despite the name.
-                      color: YamabikoColors.green.withValues(
+                      color: YamabikoColors.accent.withValues(
                         alpha: dark ? 0.22 : 0.13,
                       ),
                       borderRadius: BorderRadius.circular(999),
@@ -490,7 +490,7 @@ class _AppRow extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: YamabikoColors.green,
+                        color: YamabikoColors.accent,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -502,7 +502,7 @@ class _AppRow extends StatelessWidget {
                 checked ? Icons.check_circle : Icons.radio_button_unchecked,
                 size: 22,
                 color: checked
-                    ? YamabikoColors.green
+                    ? YamabikoColors.accent
                     : YamabikoColors.muted(context),
               ),
             ],

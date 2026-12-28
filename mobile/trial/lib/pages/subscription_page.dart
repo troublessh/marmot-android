@@ -143,7 +143,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                     style: TextStyle(
                       fontSize: 12,
                       color: _msg.startsWith('已更新')
-                          ? YamabikoColors.green
+                          ? YamabikoColors.accent
                           : YamabikoColors.red,
                     ),
                   ),

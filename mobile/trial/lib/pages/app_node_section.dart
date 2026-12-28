@@ -21,212 +21,34 @@ import 'package:flutter/material.dart';
 import 'package:yamabiko_core/yamabiko_core.dart';
 
 import '../app_state.dart';
+import '../geo.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-// The palette accent (Nozomi blue by default). YamabikoColors.green is
+// The palette accent (Nozomi blue by default). YamabikoColors.accent is
 // that accent despite the name; never hard-code a green here.
-Color get _accent => YamabikoColors.green;
+Color get _accent => YamabikoColors.accent;
 
-/// Country of a node, from what its name says. Kept in this file (not
-/// geo.dart) so the card can group by country without touching the
-/// shared nodeFlag() the node/run pages use; the table is a superset
-/// of geo.dart's codes, so the two never disagree on a flag.
+/// Country metadata derived from the shared geo.dart matcher.
 class _Country {
-  final String code; // ISO alpha-2, '' for 其他
+  final String code; // ISO alpha-2 uppercase, '' for 其他
   final String name; // 中文国家名
-  final List<String> keywords; // place / country words, lower-case
-  const _Country(this.code, this.name, this.keywords);
+  const _Country(this.code, this.name);
 
-  String get flag {
-    if (code.length != 2) return '🌐';
-    return String.fromCharCodes([
-      0x1F1E6 + code.codeUnitAt(0) - 0x41,
-      0x1F1E6 + code.codeUnitAt(1) - 0x41,
-    ]);
-  }
+  String get flag => flagForCode(code.isEmpty ? null : code.toLowerCase());
 }
 
-const _otherCountry = _Country('', '其他', []);
-
-const List<_Country> _countries = [
-  _Country('HK', '香港', ['香港', 'hong kong', 'hongkong']),
-  _Country('US', '美国', ['美国', 'usa', 'united states', 'lax', 'sfo', 'los angeles', 'san francisco', '洛杉矶', '圣何塞', '硅谷', '纽约', '西雅图', '芝加哥', '达拉斯']),
-  _Country('JP', '日本', ['日本', 'osaka', 'tokyo', 'japan', '东京', '大阪']),
-  _Country('GB', '英国', ['英国', 'uk', 'london', 'united kingdom', 'britain', 'england', '伦敦']),
-  _Country('DE', '德国', ['德国', 'germany', 'frankfurt', 'berlin', '法兰克福', '柏林']),
-  _Country('KR', '韩国', ['韩国', 'seoul', 'korea', '首尔']),
-  _Country('SG', '新加坡', ['新加坡', 'singapore', '狮城']),
-  _Country('IN', '印度', ['印度', 'india', 'mumbai', '孟买']),
-  _Country('FR', '法国', ['法国', 'france', 'paris', '巴黎']),
-  _Country('NL', '荷兰', ['荷兰', 'netherlands', 'amsterdam', 'holland', '阿姆斯特丹']),
-  _Country('IT', '意大利', ['意大利', 'italy', 'milan', '米兰']),
-  _Country('TW', '台湾', ['台湾', 'taiwan', 'taipei', '台北']),
-  _Country('CA', '加拿大', ['加拿大', 'canada', 'toronto', 'vancouver', '多伦多', '温哥华']),
-  _Country('AU', '澳大利亚', ['澳大利亚', 'australia', 'sydney', '澳洲', '悉尼']),
-  _Country('CH', '瑞士', ['瑞士', 'switzerland', 'zurich', '苏黎世']),
-  _Country('SE', '瑞典', ['瑞典', 'sweden', 'stockholm', '斯德哥尔摩']),
-  _Country('FI', '芬兰', ['芬兰', 'finland', 'helsinki', '赫尔辛基']),
-  _Country('ES', '西班牙', ['西班牙', 'spain', 'madrid', '马德里']),
-  _Country('PL', '波兰', ['波兰', 'poland', 'warsaw', '华沙']),
-  _Country('TR', '土耳其', ['土耳其', 'turkey', 'turkiye', 'türkiye', 'istanbul', '伊斯坦布尔']),
-  _Country('AE', '阿联酋', ['阿联酋', 'uae', 'dubai', '迪拜']),
-  _Country('TH', '泰国', ['泰国', 'thailand', 'bangkok', '曼谷']),
-  _Country('VN', '越南', ['越南', 'vietnam', 'viet nam', '胡志明', '河内']),
-  _Country('MY', '马来西亚', ['马来西亚', 'malaysia', '吉隆坡']),
-  _Country('ID', '印度尼西亚', ['印度尼西亚', 'indonesia', '印尼', '雅加达']),
-  _Country('PH', '菲律宾', ['菲律宾', 'philippines', 'manila', '马尼拉']),
-  _Country('BR', '巴西', ['巴西', 'brazil', '圣保罗']),
-  _Country('MX', '墨西哥', ['墨西哥', 'mexico']),
-  _Country('ZA', '南非', ['南非', 'south africa']),
-  _Country('RU', '俄罗斯', ['俄罗斯', 'russia', 'moscow', '莫斯科']),
-  _Country('UA', '乌克兰', ['乌克兰', 'ukraine', 'kyiv', 'kiev', '基辅']),
-  _Country('IE', '爱尔兰', ['爱尔兰', 'ireland', 'dublin', '都柏林']),
-  _Country('NO', '挪威', ['挪威', 'norway', 'oslo', '奥斯陆']),
-  _Country('DK', '丹麦', ['丹麦', 'denmark', 'copenhagen', '哥本哈根']),
-  _Country('AT', '奥地利', ['奥地利', 'austria', 'vienna', '维也纳']),
-  _Country('BE', '比利时', ['比利时', 'belgium', 'brussels', '布鲁塞尔']),
-  _Country('CZ', '捷克', ['捷克', 'czech', 'czechia', 'prague', '布拉格']),
-  _Country('RO', '罗马尼亚', ['罗马尼亚', 'romania', 'bucharest', '布加勒斯特']),
-  _Country('BG', '保加利亚', ['保加利亚', 'bulgaria', 'sofia', '索非亚']),
-  _Country('HR', '克罗地亚', ['克罗地亚', 'croatia', 'zagreb', '萨格勒布']),
-  _Country('LT', '立陶宛', ['立陶宛', 'lithuania', 'vilnius', '维尔纽斯']),
-  _Country('LV', '拉脱维亚', ['拉脱维亚', 'latvia', 'riga', '里加']),
-  _Country('EE', '爱沙尼亚', ['爱沙尼亚', 'estonia', 'tallinn', '塔林']),
-  _Country('IS', '冰岛', ['冰岛', 'iceland', 'reykjavik', '雷克雅未克']),
-  _Country('PT', '葡萄牙', ['葡萄牙', 'portugal', 'lisbon', '里斯本']),
-  _Country('GR', '希腊', ['希腊', 'greece', 'athens', '雅典']),
-  _Country('HU', '匈牙利', ['匈牙利', 'hungary', 'budapest', '布达佩斯']),
-  _Country('SK', '斯洛伐克', ['斯洛伐克', 'slovakia', 'bratislava']),
-  _Country('SI', '斯洛文尼亚', ['斯洛文尼亚', 'slovenia', 'ljubljana']),
-  _Country('NZ', '新西兰', ['新西兰', 'new zealand', 'auckland', '奥克兰']),
-  _Country('AR', '阿根廷', ['阿根廷', 'argentina', '布宜诺斯艾利斯']),
-  _Country('CL', '智利', ['智利', 'chile', 'santiago', '圣地亚哥']),
-  _Country('CO', '哥伦比亚', ['哥伦比亚', 'colombia', 'bogota', '波哥大']),
-  _Country('PE', '秘鲁', ['秘鲁', 'peru', 'lima', '利马']),
-  _Country('EG', '埃及', ['埃及', 'egypt', 'cairo', '开罗']),
-  _Country('NG', '尼日利亚', ['尼日利亚', 'nigeria', 'lagos']),
-  _Country('KE', '肯尼亚', ['肯尼亚', 'kenya', 'nairobi', '内罗毕']),
-  _Country('IL', '以色列', ['以色列', 'israel', 'tel aviv', '特拉维夫']),
-  _Country('SA', '沙特', ['沙特', 'saudi', '沙特阿拉伯', '利雅得']),
-  _Country('QA', '卡塔尔', ['卡塔尔', 'qatar', 'doha', '多哈']),
-  _Country('KW', '科威特', ['科威特', 'kuwait']),
-  _Country('PK', '巴基斯坦', ['巴基斯坦', 'pakistan', '卡拉奇']),
-  _Country('BD', '孟加拉', ['孟加拉', 'bangladesh', 'dhaka', '孟加拉国', '达卡']),
-  _Country('LK', '斯里兰卡', ['斯里兰卡', 'sri lanka', '科伦坡']),
-  _Country('NP', '尼泊尔', ['尼泊尔', 'nepal', 'kathmandu', '加德满都']),
-  _Country('KH', '柬埔寨', ['柬埔寨', 'cambodia', 'phnom penh', '金边']),
-  _Country('MM', '缅甸', ['缅甸', 'myanmar', 'burma', '仰光']),
-  _Country('LA', '老挝', ['老挝', 'laos', 'vientiane', '万象']),
-  _Country('MN', '蒙古', ['蒙古', 'mongolia', 'ulaanbaatar', '乌兰巴托']),
-  _Country('KZ', '哈萨克斯坦', ['哈萨克斯坦', 'kazakhstan', 'almaty', '阿拉木图']),
-  _Country('CN', '中国', ['中国', 'china', 'beijing', 'shanghai', '北京', '上海', '广州', '深圳', '内蒙古']),
-  _Country('MO', '澳门', ['澳门', 'macau', 'macao']),
-  _Country('RS', '塞尔维亚', ['塞尔维亚', 'serbia', 'belgrade', '贝尔格莱德']),
-];
-
-/// Two/three-letter tokens that are also plain English words: only read
-/// as a country when shouted (IN/US/IT…), leading the name, or carrying
-/// a digit (in-01), never mid-sentence ("made in …").
-const Set<String> _ambiguousCodes = {'in', 'us', 'it', 'at', 'be', 'no', 'my', 'id'};
-
-final Map<String, _Country> _countryCache = {};
+const _otherCountry = _Country('', '其他');
 
 _Country _countryOf(String nodeName) {
-  final cached = _countryCache[nodeName];
-  if (cached != null) return cached;
-  final found = _detectCountry(nodeName);
-  _countryCache[nodeName] = found;
-  return found;
+  final code = nodeCountryCode(nodeName);
+  if (code == null || code.isEmpty) return _otherCountry;
+  final upper = code.toUpperCase();
+  return _Country(upper, countryNameZh(code) ?? upper);
 }
 
-_Country _detectCountry(String nodeName) {
-  // A relay name ("Serverhost-LAX-via-Oracle-A1-Osaka") groups by its
-  // exit, so only the half before the via marker is read; the whole
-  // name lets the relay half's longer place word (osaka) outrank the
-  // exit's (lax) and the node lands in the relay's country group.
-  // geo.dart's _detectCode does the same; keep the two in step.
-  final via = RegExp(
-    r'^(.*?)[-_ ]via[-_ ](.+)$',
-    caseSensitive: false,
-  ).firstMatch(nodeName.trim());
-  final name = (via?.group(1) ?? nodeName).trim();
-  if (name.isEmpty) return _otherCountry;
-  final lower = name.toLowerCase();
-
-  // 1) Place/country words first, longest match wins: 印度尼西亚 beats
-  //    the 印度 inside it, 内蒙古 beats 蒙古, and "Russia"/"India" are
-  //    settled here before any two-letter code is even looked at.
-  //    English words need letter boundaries on both sides, so the
-  //    "us" in Russia / "in" in India can never fire.
-  _Country? best;
-  var bestLen = -1;
-  var bestAt = 1 << 30;
-  for (final c in _countries) {
-    for (final kw in c.keywords) {
-      int at;
-      if (RegExp(r'^[a-z]').hasMatch(kw)) {
-        final pattern = kw
-            .split(' ')
-            .map(RegExp.escape)
-            .join(r'[\s_-]+');
-        final m = RegExp(
-          '(^|[^a-z])$pattern(?![a-z])',
-        ).firstMatch(lower);
-        if (m == null) continue;
-        at = m.start + (m.group(1)?.length ?? 0);
-      } else {
-        at = lower.indexOf(kw);
-        if (at < 0) continue;
-      }
-      if (kw.length > bestLen || (kw.length == bestLen && at < bestAt)) {
-        best = c;
-        bestLen = kw.length;
-        bestAt = at;
-      }
-    }
-  }
-  if (best != null) return best;
-
-  // 2) Bare country-code tokens (HK, US-01, hk01, node_JP, UK…),
-  //    delimited by non-letters; first one in the name wins.
-  final byCode = {for (final c in _countries) c.code.toLowerCase(): c};
-  byCode['uk'] = byCode['gb']!;
-  var first = true;
-  for (final m in RegExp(r'[A-Za-z]+[0-9]*').allMatches(name)) {
-    final token = m.group(0)!;
-    final letters = RegExp(r'^[A-Za-z]+').firstMatch(token)!.group(0)!;
-    final hasDigit = token.length > letters.length;
-    // A code glued to more letters (HKcloudx) is not a code; a code
-    // carrying digits (HK01) is.
-    if (letters.length <= 3) {
-      final c = byCode[letters.toLowerCase()];
-      if (c != null) {
-        final shouted = letters == letters.toUpperCase();
-        final ambiguous = _ambiguousCodes.contains(letters.toLowerCase());
-        if (shouted || hasDigit || first || !ambiguous) return c;
-      }
-    }
-    first = false;
-  }
-
-  // 3) Oracle's A1 shape (Oracle-A1, a1-osaka): the user's A1 lives in
-  //    Osaka, but a bare "a1" says nothing on its own, so it only
-  //    counts next to oracle/osaka. Last, so an explicit place or code
-  //    in the name (Oracle-A1-HK) still wins. geo.dart has the same
-  //    rule; keep the two in step.
-  final tokens = {
-    for (final m in RegExp(r'[a-z]+[0-9]*').allMatches(lower)) m.group(0)!,
-  };
-  if (tokens.contains('a1') &&
-      (tokens.contains('oracle') || tokens.contains('osaka'))) {
-    return _countries.firstWhere((c) => c.code == 'JP');
-  }
-  return _otherCountry;
-}
-
-String _flagOf(String nodeName) => _countryOf(nodeName).flag;
+String _flagOf(String nodeName) => nodeFlag(nodeName);
 
 /// Connection status of one pinned-node group, for its header dot.
 enum _GroupStatus { ok, warn, off }

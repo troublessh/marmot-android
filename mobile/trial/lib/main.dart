@@ -118,9 +118,13 @@ class _YamabikoAppState extends State<YamabikoApp> with WidgetsBindingObserver {
 
 ThemeData _theme(Brightness b) {
   final dark = b == Brightness.dark;
+  final derivedAccent = dark
+      ? Color.lerp(YamabikoColors.accent, Colors.white, 0.28)!
+      : YamabikoColors.accent;
   final base = ThemeData(
     useMaterial3: true,
-    colorSchemeSeed: YamabikoColors.green,
+    colorSchemeSeed: YamabikoColors.accent,
+    fontFamilyFallback: fontFallbackFor(const Locale('zh')),
     brightness: b,
     scaffoldBackgroundColor: dark
         ? YamabikoColors.fieldDark
@@ -192,11 +196,16 @@ ThemeData _theme(Brightness b) {
       clipBehavior: Clip.antiAlias,
     ),
     navigationBarTheme: NavigationBarThemeData(
-      indicatorColor: YamabikoColors.greenSoft,
+      indicatorColor: dark
+          ? Color.alphaBlend(
+              derivedAccent.withValues(alpha: 0.20),
+              YamabikoColors.cardDark,
+            )
+          : YamabikoColors.accentSoft,
       iconTheme: WidgetStateProperty.resolveWith(
         (states) => IconThemeData(
           color: states.contains(WidgetState.selected)
-              ? YamabikoColors.green
+              ? derivedAccent
               : (dark ? YamabikoColors.mutedDark : YamabikoColors.mutedLight),
         ),
       ),
@@ -246,17 +255,17 @@ class _MainShellState extends State<MainShell> {
         },
         items: const [
           GlassTabItem(
-            icon: Icons.grid_view_rounded,
+            icon: Icons.grid_view_outlined,
             selectedIcon: Icons.grid_view_rounded,
             label: '状态',
           ),
           GlassTabItem(
             icon: Icons.show_chart,
-            selectedIcon: Icons.show_chart,
+            selectedIcon: Icons.insights,
             label: '流量',
           ),
           GlassTabItem(
-            icon: Icons.public,
+            icon: Icons.public_outlined,
             selectedIcon: Icons.public,
             label: '节点',
           ),

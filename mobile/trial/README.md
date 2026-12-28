@@ -7,7 +7,7 @@ One screen around yamabiko's proxy mode on iOS. What it is for, how it is built 
 The same Flutter application also builds for Android. It uses the same
 gomobile-bound Go core and adds two things the iOS trial does not have:
 
-- `android/app/src/main/kotlin/dev/yamabiko/yamabiko_trial/YamabikoVpnService.kt`
+- `android/app/src/main/kotlin/dev/zbasa/app/YamabikoVpnService.kt`
   — a `VpnService`. It raises a TUN interface (config from `tun-addr`,
   `route.split = "client"`) and feeds it straight to the core's own adapter
   mode (`mobile.StartTunnel` / `PacketFlow`): a reader thread takes each
@@ -18,7 +18,7 @@ gomobile-bound Go core and adds two things the iOS trial does not have:
   runs the name desk, a userspace gVisor stack for the direct (mainland
   China) flows the system's adapter cannot keep out, and the tsubasa tunnel
   for the rest; the service is kept out of its own VPN (`addDisallowedApplication`).
-- Four tabs (仪表盘 / 流量 / 代理 / 设置) in `lib/`. The 仪表盘 page is laid
+- Four tabs (状态 / 流量 / 节点 / 设置) in `lib/` (`glass = true` by default in `lib/design.dart`; `YamabikoColors.accent` / `running` / `late` / `stopped` tokens in `lib/theme.dart`; `applicationId = dev.zbasa.app`). The 仪表盘 page is laid
   out after the FlClash dashboard: a status card (the 未运行 / 运行中 pill, a
   region badge, the exit address with its pill tags — 质量 and the features —
   the big round switch, then 运行时长 / 节点), a 网络速度 card with two inner
@@ -40,8 +40,7 @@ gomobile-bound Go core and adds two things the iOS trial does not have:
   filled with the accent), a floating capsule bottom bar aligned to the card
   column, the content capped at 720pt and centred so it does not stretch on a
   tablet, and muted text that clears 4.5:1 on both themes (#6C6C72 light /
-  #B0B0B8 dark). The frosted glass is still an option (设置 → 设计参数 →
-  玻璃材质), off by default.
+  #B0B0B8 dark). Frosted liquid glass is enabled by default (`glass = true` in `lib/design.dart`) and can be toggled off under 设置 → 外观与主题 → 设计参数 → 玻璃材质.
 - 传输 UDP only（312 起 TCP 通道已移除，存量 tcp/auto 节点读作 udp）；
   also= 备用地址与 streams.udp 开关（默认关）在节点编辑/设置页，诊断日志
   page. Per-app routing (设置 → 分应用代理, `lib/pages/per_app_page.dart`):

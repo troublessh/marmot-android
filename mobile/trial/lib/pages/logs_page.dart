@@ -48,7 +48,7 @@ class _LogsPageState extends State<LogsPage> {
           IconButton(
             tooltip: '刷新',
             onPressed: _loading ? null : _refresh,
-            icon: Icon(Icons.refresh, color: YamabikoColors.green),
+            icon: Icon(Icons.refresh, color: YamabikoColors.accent),
           ),
         ],
       ),

@@ -83,6 +83,7 @@ class _ImportNodePageState extends State<ImportNodePage> {
     final remark = _remark.text.trim();
     final node = remark.isEmpty ? n : n.copyWith(name: remark);
     await AppState.instance.addNode(node);
+    AppState.instance.probeLatencies();
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -115,12 +116,12 @@ class _ImportNodePageState extends State<ImportNodePage> {
           TextButton(
             onPressed: canImport ? _import : null,
             child: Text(
-              '导入',
+              '添加并测速',
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
                 color: canImport
-                    ? YamabikoColors.green
+                    ? YamabikoColors.accent
                     : YamabikoColors.muted(context),
               ),
             ),
@@ -133,7 +134,7 @@ class _ImportNodePageState extends State<ImportNodePage> {
           Padding(
             padding: EdgeInsets.fromLTRB(22, 14, 22, 0),
             child: Text(
-              '粘贴服务端分享的 tsubasa:// 链接，或手动填写服务器地址与密钥。',
+              '导入链接 / 手动填写：粘贴服务端分享的 tsubasa:// 链接，或输入主机:端口进入表单。',
               style: TextStyle(
                 fontSize: 13,
                 color: YamabikoColors.muted(context),
@@ -162,7 +163,7 @@ class _ImportNodePageState extends State<ImportNodePage> {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: YamabikoColors.green,
+                      color: YamabikoColors.accent,
                     ),
                   ),
                 ),

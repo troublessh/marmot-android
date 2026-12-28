@@ -31,7 +31,7 @@ class GlassBackdrop extends StatelessWidget {
       builder: (context, _) {
         final t = Design.instance.tokens;
         final dark = Theme.of(context).brightness == Brightness.dark;
-        final accent = YamabikoColors.green;
+        final accent = YamabikoColors.accent;
         if (!t.glass) {
           // Flat: one calm tone behind white cards, no glows to bend.
           return ColoredBox(
@@ -482,8 +482,8 @@ class _LiquidBackdropState extends State<LiquidBackdrop>
                     builder: (context, v, _) => CustomPaint(
                       painter: _BlobPainter(
                         dark: dark,
-                        accent: YamabikoColors.green,
-                        soft: YamabikoColors.greenSoft,
+                        accent: YamabikoColors.accent,
+                        soft: YamabikoColors.accentSoft,
                         t: v,
                       ),
                     ),
@@ -631,32 +631,37 @@ class _TabButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = YamabikoColors.green;
-    final color = selected ? accent : YamabikoColors.greyText;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap();
-      },
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            selected ? item.selectedIcon : item.icon,
-            size: 22,
-            color: color,
-          ),
-          const SizedBox(height: 3),
-          Text(
-            item.label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+    final accent = YamabikoColors.accentFor(context);
+    final color = selected ? accent : YamabikoColors.muted(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: item.label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              selected ? item.selectedIcon : item.icon,
+              size: 22,
               color: color,
             ),
-          ),
-        ],
+            const SizedBox(height: 3),
+            Text(
+              item.label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: color,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -33,7 +33,7 @@
 | `typeSize` | 1.0 | 0.9–1.15 | 全 App `MediaQuery.textScaler` |
 | `blur` | 18 | 0–30 | 毛玻璃 `ImageFilter.blur` sigma |
 | `shadow` | 1.0 | 0–1.5 | 乘卡片阴影的 alpha / 模糊 |
-| `glass` | false | bool | true = 毛玻璃 + 光晕背景；false = 纯色白卡 + 柔光阴影 |
+| `glass` | true | bool | true = 毛玻璃 + 动态光晕背景（默认）；false = 纯色白卡 + 柔光阴影 |
 
 派生：`Design.instance.r(base)`（圆角）、`sp(base)`（间距）、`sh(base)`（阴影）。
 
@@ -48,8 +48,9 @@
 
 ## 4. 原则
 
-1. 颜色不散落：能用 token / `YamabikoColors` 的就不写死十六进制。
+1. 颜色不散落：统一使用 `YamabikoColors.accent` / `accentFor(context)` / `accentSoftFor(context)` 以及 `running` / `late` / `stopped` 语义色（参考上游 `yamabiko/gui/lib/theme.dart` 深色派生策略），不写死十六进制。
 2. 一个维度只有一个旋钮：改圆角不要逐个 widget 改。
 3. 数值文本一律 tabular；单位（GiB / MiB / ms）与数字同级、颜色降一级。
 4. 强调色只用于动作与选中，不做装饰。
-5. 任何新组件先想清楚它读哪几个 token，再写死尺寸。
+5. 任何新组件先想清楚它读哪几个 token，再写死尺寸；文本回退使用 `fontFallbackFor(locale)` 隔离中日字形。
+6. 包名统一为 `dev.zbasa.app`（自旧版 `dev.yamabiko.yamabiko_trial` 升级安装需注意签名与独立应用 ID）。

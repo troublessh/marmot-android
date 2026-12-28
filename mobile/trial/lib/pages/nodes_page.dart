@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../geo.dart';
-import '../models.dart';
 import '../relay_match.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -24,10 +23,8 @@ class _NodesPageState extends State<NodesPage> {
   String _query = '';
   bool _seen = false;
 
-  // 直连 / 中继 tabs: 0 = direct nodes, 1 = relay-chain nodes (via set).
-  // Opens on 直连, unless the selected node is a relay node.
+  // 全部节点 / 应用节点 tabs: 0 = all saved nodes, 1 = nodes with pinned apps.
   int _tab = 0;
-  bool _tabChosen = false;
 
   // Probe every node's latency each time the tab comes on screen: the shell
   // turns TickerMode off for hidden tabs, so this fires again on the next
@@ -53,13 +50,13 @@ class _NodesPageState extends State<NodesPage> {
       builder: (context, _) {
         final s = AppState.instance;
         final q = _query.trim().toLowerCase();
-        if (!_tabChosen) {
-          _tabChosen = true;
-          if ((s.activeNode?.via ?? '').isNotEmpty) _tab = 1;
-        }
+        final pinnedNames = s.perAppNode.values.toSet();
+        final appNodeCount = s.nodes
+            .where((n) => pinnedNames.contains(n.name))
+            .length;
         final shown = <int>[
           for (var i = 0; i < s.nodes.length; i++)
-            if ((s.nodes[i].via.isNotEmpty) == (_tab == 1) &&
+            if ((_tab == 0 || pinnedNames.contains(s.nodes[i].name)) &&
                 (q.isEmpty ||
                     s.nodes[i].name.toLowerCase().contains(q) ||
                     s.nodes[i].server.toLowerCase().contains(q)))
@@ -128,7 +125,7 @@ class _NodesPageState extends State<NodesPage> {
                         child: Icon(
                           Icons.rss_feed,
                           size: 20,
-                          color: YamabikoColors.green,
+                          color: YamabikoColors.accent,
                         ),
                       ),
                     ),
@@ -181,7 +178,7 @@ class _NodesPageState extends State<NodesPage> {
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(999),
                         borderSide: BorderSide(
-                          color: YamabikoColors.green.withValues(alpha: 0.7),
+                          color: YamabikoColors.accent.withValues(alpha: 0.7),
                         ),
                       ),
                     ),
@@ -190,10 +187,13 @@ class _NodesPageState extends State<NodesPage> {
               if (s.nodes.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                  child: _NodeTabs(
-                    tab: _tab,
-                    directCount: s.nodes.where((n) => n.via.isEmpty).length,
-                    relayCount: s.nodes.where((n) => n.via.isNotEmpty).length,
+                  child: SegmentedControl<int>(
+                    values: const [0, 1],
+                    labels: [
+                      '全部节点 (${s.nodes.length})',
+                      '应用节点 ($appNodeCount)',
+                    ],
+                    value: _tab,
                     onChanged: (v) => setState(() => _tab = v),
                   ),
                 ),
@@ -213,7 +213,7 @@ class _NodesPageState extends State<NodesPage> {
                                 padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
                                 child: Text(
                                   q.isEmpty
-                                      ? (_tab == 1 ? '暂无中继节点' : '暂无直连节点')
+                                      ? (_tab == 1 ? '暂无已指定应用的节点' : '暂无节点')
                                       : '没有匹配的节点',
                                   style: TextStyle(
                                     fontSize: 13,
@@ -275,13 +275,13 @@ class _HeaderButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = filled ? Colors.white : YamabikoColors.green;
+    final color = filled ? Colors.white : YamabikoColors.accent;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         height: 48,
         decoration: BoxDecoration(
-          color: filled ? YamabikoColors.green : Colors.transparent,
+          color: filled ? YamabikoColors.accent : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
           border: filled
               ? null
@@ -357,7 +357,7 @@ void _showRemovalBlocked(BuildContext context, String reason) {
           child: Text(
             '知道了',
             // Palette accent (blue by default), despite the name.
-            style: TextStyle(color: YamabikoColors.green),
+            style: TextStyle(color: YamabikoColors.accent),
           ),
         ),
       ],
@@ -421,7 +421,7 @@ class _NodeRow extends StatelessWidget {
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: active
-                ? const Color(0xFF35D07F)
+                ? YamabikoColors.running(context)
                 : YamabikoColors.muted(context).withValues(alpha: 0.25),
             width: active ? 1.5 : 1,
           ),
@@ -457,6 +457,10 @@ class _NodeRow extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
+                          if (relay) ...[
+                            const SizedBox(width: 6),
+                            FeatureTag('中继'),
+                          ],
                           if (pinnedCount > 0) ...[
                             const SizedBox(width: 6),
                             _PinnedTag(pinnedCount),
@@ -495,6 +499,11 @@ class _NodeRow extends StatelessWidget {
                         await Clipboard.setData(
                           ClipboardData(text: n.toLink()),
                         );
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('已复制「${n.name}」节点链接')),
+                          );
+                        }
                       } else if (v == 'edit') {
                         if (!context.mounted) return;
                         Navigator.of(context).push(
@@ -612,7 +621,7 @@ class _PinnedTag extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-        color: YamabikoColors.green.withValues(alpha: 0.16),
+        color: YamabikoColors.accent.withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
@@ -620,7 +629,7 @@ class _PinnedTag extends StatelessWidget {
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w600,
-          color: YamabikoColors.green,
+          color: YamabikoColors.accent,
         ),
       ),
     );
@@ -646,8 +655,10 @@ class _LatencyText extends StatelessWidget {
     final color = !reading.probed || ms == null || hop
         ? YamabikoColors.muted(context)
         : (ms < 120
-              ? const Color(0xFF35D07F)
-              : (ms < 300 ? YamabikoColors.orange : YamabikoColors.red));
+              ? YamabikoColors.running(context)
+              : (ms < 300
+                    ? YamabikoColors.late(context)
+                    : YamabikoColors.stopped(context)));
     final String text;
     if (!reading.probed) {
       text = '—';
@@ -673,66 +684,6 @@ class _LatencyText extends StatelessWidget {
           fontWeight: FontWeight.w700,
           color: color,
         ),
-      ),
-    );
-  }
-}
-
-/// The 直连 / 中继 segmented tabs above the node list, in the app's
-/// accent (deep blue by default).
-class _NodeTabs extends StatelessWidget {
-  final int tab;
-  final int directCount;
-  final int relayCount;
-  final ValueChanged<int> onChanged;
-  const _NodeTabs({
-    required this.tab,
-    required this.directCount,
-    required this.relayCount,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    Widget seg(int v, String label) {
-      final on = tab == v;
-      return Expanded(
-        child: GestureDetector(
-          onTap: () => onChanged(v),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            decoration: BoxDecoration(
-              color: on ? YamabikoColors.green : Colors.transparent,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: on
-                    ? Colors.white
-                    : YamabikoColors.muted(context),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: dark ? YamabikoColors.cardDark : YamabikoColors.field,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: YamabikoColors.muted(context).withValues(alpha: 0.25),
-        ),
-      ),
-      child: Row(
-        children: [seg(0, '直连 ($directCount)'), seg(1, '中继 ($relayCount)')],
       ),
     );
   }

@@ -44,13 +44,13 @@ void main() {
       return (box.decoration! as BoxDecoration).color!;
     }
 
-    expect(colorOf('A'), YamabikoColors.green);
-    expect(colorOf('B'), isNot(YamabikoColors.green));
+    expect(colorOf('A'), YamabikoColors.accent);
+    expect(colorOf('B'), isNot(YamabikoColors.accent));
 
     await tester.tap(find.text('B'));
     await tester.pumpAndSettle();
 
-    expect(colorOf('B'), YamabikoColors.green);
-    expect(colorOf('A'), isNot(YamabikoColors.green));
+    expect(colorOf('B'), YamabikoColors.accent);
+    expect(colorOf('A'), isNot(YamabikoColors.accent));
   });
 }

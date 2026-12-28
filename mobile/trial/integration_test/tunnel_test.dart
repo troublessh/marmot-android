@@ -10,7 +10,7 @@
 // a phone at the machine's own address); the system's VPN permission is
 // granted first so no dialog comes up:
 //
-//	adb shell appops set dev.yamabiko.yamabiko_trial ACTIVATE_VPN allow
+//	adb shell appops set dev.zbasa.app ACTIVATE_VPN allow
 //	flutter test integration_test/tunnel_test.dart -d <device> \
 //	    --dart-define=EXIT=10.0.2.2:15300 --dart-define=PASSWORD=... \
 //	    --dart-define=PAGE=http://<the page trialexit printed>/ --dart-define=PAGE_BYTES=262144

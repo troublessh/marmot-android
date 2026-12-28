@@ -148,7 +148,7 @@ void main() {
   });
 
   test('YamabikoColors palette still resolves', () {
-    expect(YamabikoColors.green, isNot(equals(Colors.transparent)));
+    expect(YamabikoColors.accent, isNot(equals(Colors.transparent)));
   });
 
   testWidgets('design page shows its knobs and resets', (tester) async {

@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../geo.dart';
+import 'import_page.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../update_ui.dart';
@@ -40,31 +41,57 @@ class _RunPageState extends State<RunPage> {
         final dark = Theme.of(context).brightness == Brightness.dark;
         return SafeArea(
           bottom: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Stack(
             children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const PageHeader(title: '状态', trailing: ThemeToggle()),
+                  Expanded(child: _overview(s, node, stats)),
+                ],
+              ),
               if (s.switchingTo.isNotEmpty)
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.only(top: 4),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: dark
-                          ? YamabikoColors.cardDark
-                          : const Color(0xFFE4E4E9),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      '正在切换到「${s.switchingTo}」...',
-                      style: const TextStyle(fontSize: 12),
+                Positioned(
+                  top: 10,
+                  left: 0,
+                  right: 0,
+                  child: IgnorePointer(
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: dark
+                              ? YamabikoColors.cardDark
+                              : YamabikoColors.card,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: YamabikoColors.muted(context)
+                                .withValues(alpha: 0.22),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: dark ? 0.40 : 0.10,
+                              ),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Text(
+                          '正在切换到「${s.switchingTo}」…',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              const PageHeader(title: '状态', trailing: ThemeToggle()),
-              Expanded(child: _overview(s, node, stats)),
             ],
           ),
         );
@@ -90,7 +117,7 @@ class _RunPageState extends State<RunPage> {
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
-                  color: YamabikoColors.greenSoft,
+                  color: YamabikoColors.accentSoftFor(context),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Row(
@@ -98,7 +125,7 @@ class _RunPageState extends State<RunPage> {
                     Icon(
                       Icons.system_update_outlined,
                       size: 18,
-                      color: YamabikoColors.green,
+                      color: YamabikoColors.accent,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -219,14 +246,22 @@ class _NoNodeCard extends StatelessWidget {
     return AppCard(
       child: Column(
         children: [
-          Text(
+          const Text(
             '尚未添加节点',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           ),
-          SizedBox(height: 6),
+          const SizedBox(height: 6),
           Text(
-            '前往「节点」导入链接或手动添加',
+            '导入 tsubasa:// 链接或手动填写节点即可连接',
             style: TextStyle(color: YamabikoColors.muted(context)),
+          ),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const ImportNodePage()),
+            ),
+            icon: const Icon(Icons.add_link, size: 18),
+            label: const Text('导入节点'),
           ),
         ],
       ),
@@ -252,6 +287,8 @@ class _StatusCard extends StatelessWidget {
     final st = connected ? stats : null;
     final chips = <String>[
       if (st != null) '质量 ${_qualityOf(st.rttMs)}',
+      if (st != null && st.secured) 'ML-KEM-768 加密',
+      if (st != null) st.transportChannel,
       ...node.featureTags,
     ];
 
@@ -305,7 +342,11 @@ class _StatusCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              _StatusPill(connected: connected, busy: busy),
+              _StatusPill(
+                connected: connected,
+                busy: busy,
+                hasError: s.conn == ConnState.error,
+              ),
             ],
           ),
           if (chips.isNotEmpty) ...[
@@ -354,30 +395,52 @@ class _StatusCard extends StatelessWidget {
   }
 }
 
-/// 已连接 / 连接中 / 未连接, beside the main node's name.
+/// 已连接 / 连接中 / 异常 / 未连接, beside the main node's name.
 class _StatusPill extends StatelessWidget {
   final bool connected;
   final bool busy;
-  const _StatusPill({required this.connected, required this.busy});
+  final bool hasError;
+  const _StatusPill({
+    required this.connected,
+    required this.busy,
+    this.hasError = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final accent = YamabikoColors.green;
+    final Color bg;
+    final Color fg;
+    final String label;
+    if (connected) {
+      bg = YamabikoColors.runningSoft(context);
+      fg = YamabikoColors.running(context);
+      label = '已连接';
+    } else if (busy) {
+      bg = YamabikoColors.lateSoft(context);
+      fg = YamabikoColors.late(context);
+      label = '连接中';
+    } else if (hasError) {
+      bg = YamabikoColors.stoppedSoft(context);
+      fg = YamabikoColors.stopped(context);
+      label = '异常';
+    } else {
+      bg = dark ? YamabikoColors.tileDark : YamabikoColors.tile;
+      fg = YamabikoColors.muted(context);
+      label = '未连接';
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: connected
-            ? accent.withValues(alpha: 0.12)
-            : (dark ? YamabikoColors.tileDark : YamabikoColors.tile),
+        color: bg,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
-        connected ? '已连接' : (busy ? '连接中' : '未连接'),
+        label,
         style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: connected ? accent : YamabikoColors.muted(context),
+          color: fg,
         ),
       ),
     );
@@ -419,7 +482,7 @@ class _ConnectButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final accent = YamabikoColors.green;
+    final accent = YamabikoColors.accent;
     final label = busy ? '连接中…' : (connected ? '断开' : '连接');
     final fg = connected ? YamabikoColors.red : Colors.white;
     return GestureDetector(
@@ -537,6 +600,26 @@ String _fmtDuration(Duration d) {
   return '$sec 秒';
 }
 
+/// Translates common Tsubasa wire-protocol errors into readable Chinese.
+String _friendlyProtocolError(String raw) {
+  final lower = raw.toLowerCase();
+  if (lower.contains('version') ||
+      lower.contains('session id 0') ||
+      lower.contains('no common version')) {
+    return '协议版本不匹配（需两端同代线缆 v2，例如 310+）· 原始：$raw';
+  }
+  if (lower.contains('timestamp') || lower.contains('clock')) {
+    return '本机与节点时钟偏差超过 120 秒，握手被拒绝 · 原始：$raw';
+  }
+  if (lower.contains('timeout') || lower.contains('deadline')) {
+    return '握手超时：请检查地址、端口、密钥或网络连通性 · 原始：$raw';
+  }
+  if (lower.contains('auth') || lower.contains('password')) {
+    return '密钥认证失败（服务端对错误密钥静默丢弃）· 原始：$raw';
+  }
+  return raw;
+}
+
 /// The last start error and the way into the core's log, shown under the
 /// status card.
 class _ErrorCard extends StatelessWidget {
@@ -550,8 +633,11 @@ class _ErrorCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            s.lastError,
-            style: const TextStyle(fontSize: 12, color: YamabikoColors.red),
+            _friendlyProtocolError(s.lastError),
+            style: TextStyle(
+              fontSize: 12.5,
+              color: YamabikoColors.stopped(context),
+            ),
           ),
           if (s.errorLogs.isNotEmpty) ...[
             const SizedBox(height: 2),
@@ -633,7 +719,7 @@ class _SpeedCard extends StatelessWidget {
                   kbps: s.downKbps,
                   total: formatBytes(s.totalBytesDown),
                   points: [for (final p in recent) p.downKbps],
-                  color: YamabikoColors.green,
+                  color: YamabikoColors.accent,
                 ),
               ),
             ],
@@ -964,7 +1050,7 @@ class _LossCard extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: MetricTile(
-                  'FEC 补回',
+                  '修复包补回',
                   value: recovered,
                   sub: '${formatCount(recoveredPkts)} 包',
                 ),
@@ -995,9 +1081,7 @@ class _LossCard extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: st != null
-                        ? (dark
-                              ? const Color(0xFF17301F)
-                              : YamabikoColors.greenSoft)
+                        ? YamabikoColors.accentSoftFor(context)
                         : (dark
                               ? YamabikoColors.tileDark
                               : YamabikoColors.tile),
@@ -1008,7 +1092,7 @@ class _LossCard extends StatelessWidget {
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       color: st != null
-                          ? YamabikoColors.green
+                          ? YamabikoColors.accent
                           : YamabikoColors.muted(context),
                     ),
                   ),
@@ -1056,8 +1140,8 @@ class _StatsRow extends StatelessWidget {
         : (on ? '最低 -- ms' : '等待测速…');
     final channel = st != null ? st.transportChannel : '--';
     final pmtu = st != null && st.maxWire > 0
-        ? 'PMTU ${st.maxWire} B'
-        : 'PMTU -- B';
+        ? '最大包长 ${st.maxWire} B'
+        : '最大包长 -- B';
     final down = st != null ? formatBytes(s.totalBytesDown) : '0 B';
     final up = st != null ? formatBytes(s.totalBytesUp) : '0 B';
     final downSub = st != null
@@ -1187,7 +1271,7 @@ class _TracksCard extends StatelessWidget {
                       Icons.circle,
                       size: 6,
                       color: p.active
-                          ? YamabikoColors.green
+                          ? YamabikoColors.accent
                           : YamabikoColors.muted(context),
                     ),
                     const SizedBox(width: 4),
@@ -1197,7 +1281,7 @@ class _TracksCard extends StatelessWidget {
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                         color: p.active
-                            ? YamabikoColors.green
+                            ? YamabikoColors.accent
                             : YamabikoColors.muted(context),
                       ),
                     ),
@@ -1219,7 +1303,7 @@ class _TracksCard extends StatelessWidget {
                           child: Container(
                             decoration: BoxDecoration(
                               color: p.active
-                                  ? YamabikoColors.green
+                                  ? YamabikoColors.accent
                                   : YamabikoColors.muted(context)
                                         .withValues(alpha: 0.55),
                               borderRadius: BorderRadius.circular(2),
