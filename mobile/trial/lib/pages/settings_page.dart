@@ -147,6 +147,7 @@ class _SettingsPageState extends State<SettingsPage> {
                               contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 8,
                               ),
+                              secondary: Icon(Icons.bolt_rounded, color: accent, size: 22),
                               value: s.batterySaver,
                               onChanged: s.setBatterySaver,
                               title: const Text(
@@ -166,6 +167,7 @@ class _SettingsPageState extends State<SettingsPage> {
                               contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 8,
                               ),
+                              secondary: Icon(Icons.swap_horiz_rounded, color: accent, size: 22),
                               value: s.streamsUdp,
                               onChanged: s.setStreamsUdp,
                               title: const Text(
@@ -185,6 +187,7 @@ class _SettingsPageState extends State<SettingsPage> {
                               contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 8,
                               ),
+                              secondary: Icon(Icons.travel_explore_outlined, color: accent, size: 22),
                               value: s.ipLookup,
                               onChanged: s.setIpLookup,
                               title: const Text(
