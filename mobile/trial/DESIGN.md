@@ -54,3 +54,8 @@
 4. 强调色只用于动作与选中，不做装饰。
 5. 任何新组件先想清楚它读哪几个 token，再写死尺寸；文本回退使用 `fontFallbackFor(locale)` 隔离中日字形。
 6. 包名统一为 `dev.zbasa.app`（自旧版 `dev.yamabiko.yamabiko_trial` 升级安装需注意签名与独立应用 ID）。
+
+## Transport & Core Alignment (tsubasa 313.42)
+
+- Hero chips and link-quality tile show real-time `transportChannel` (`UDP · 按流传输` / `UDP · 包模式`) sourced from `/status` `streams` instead of hardcoded `UDP+BBR`, plus active stream count (`streams_open`) when > 0.
+- Post-quantum badge (`ML-KEM-768 加密`) remains driven by `stats.secured`.

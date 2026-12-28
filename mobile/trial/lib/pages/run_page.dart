@@ -289,6 +289,7 @@ class _StatusCard extends StatelessWidget {
       if (st != null) '质量 ${_qualityOf(st.rttMs)}',
       if (st != null && st.secured) 'ML-KEM-768 加密',
       if (st != null) st.transportChannel,
+      if (st != null && (st.streamsOpen ?? 0) > 0) '${st.streamsOpen} 条活动流',
       ...node.featureTags,
     ];
 

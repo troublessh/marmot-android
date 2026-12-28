@@ -311,7 +311,15 @@ void main() {
       expect(s.maxWire, 1380);
       expect(s.hops, hasLength(1));
       expect(s.hops.first.minRttMs, 30);
-      expect(s.transportChannel, 'UDP+BBR');
+      expect(s.transportChannel, 'UDP');
+      expect(
+        s.withStatus(wireTransport: 'udp', streamsAvailable: true, streamsOpen: 3).transportChannel,
+        'UDP · 按流传输',
+      );
+      expect(
+        s.withStatus(wireTransport: 'udp', streamsAvailable: false).transportChannel,
+        'UDP · 包模式',
+      );
       expect(s.score, inInclusiveRange(0, 100));
     });
 

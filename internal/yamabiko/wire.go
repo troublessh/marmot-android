@@ -23,7 +23,7 @@ import (
 // after silence, the further paths of a session.
 //
 // Two things keep those outside. The split routes hold a route for every
-// server by the physical gateway (netcfg.SetupSplitRoutes); and, on Windows,
+// server by the physical gateway (netcfg.Routes.Split); and, on Windows,
 // each socket is bound to the interface the system would send by if the
 // adapter were not there (wireControl), so that the wire does not depend on
 // those routes having taken. wireOutside checks the result before a move.

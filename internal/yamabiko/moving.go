@@ -77,11 +77,12 @@ func newMovingTunnel(ctx context.Context, mux *tunMux, first relay.Transport, po
 		h := p.hosts()
 		if h == nil {
 			if own == nil {
-				var err error
-				if own, err = netcfg.NewHostRoutes(p.devName); err != nil {
+				r, err := netcfg.NewRoutes(p.devName)
+				if err != nil {
 					return err
 				}
-				context.AfterFunc(ctx, own.Close)
+				own = r.Hosts()
+				context.AfterFunc(ctx, r.Close)
 			}
 			h = own
 		}
@@ -155,7 +156,7 @@ func nodeClient(nb nodeBuild, a *net.UDPAddr, port *tunPort, keepalive time.Dura
 	if w := relay.ObfsWarning(nb.Cfg.Obfs || nb.Cfg.Look != "", a.String()); w != "" {
 		log.Printf("yamabiko: %s", w)
 	}
-	if w := relay.FakeTCPWarning(nb.Cfg.Transport, nb.Cfg.Obfs, nb.Cfg.ObfsPrefix, nb.Cfg.Look, a.String()); w != "" {
+	if w := relay.PrefixWarning(nb.Cfg.Transport, nb.Cfg.Obfs, nb.Cfg.ObfsPrefix, nb.Cfg.Look, a.String()); w != "" {
 		log.Printf("yamabiko: %s", w)
 	}
 	if nb.Via != nil {

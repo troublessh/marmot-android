@@ -1849,8 +1849,15 @@ class AppState extends ChangeNotifier {
               if (m['transport'] is String) {
                 wireTransport = m['transport'] as String;
               }
+              final streamsFlag = m['streams'] is bool ? m['streams'] as bool : null;
+              final streamsOpen = (m['streams_open'] as num?)?.toInt();
               if (m['stats'] is Map) {
-                s = StatsSnapshot.tryDecode(jsonEncode(m['stats']));
+                final rawStats = StatsSnapshot.tryDecode(jsonEncode(m['stats']));
+                s = rawStats?.withStatus(
+                  wireTransport: wireTransport,
+                  streamsAvailable: streamsFlag,
+                  streamsOpen: streamsOpen,
+                );
               }
             }
           } catch (_) {}

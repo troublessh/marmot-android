@@ -576,7 +576,7 @@ func (l *liveClient) underWay(r *liveRun) int {
 	return n
 }
 
-// place is the mux's placer (relay.TunPlacer): a packet of a lane goes to
+// place is the mux's placer: a packet of a lane goes to
 // that lane's client, or nowhere while the lane is closed; the rest are the
 // default lane's, which the mux has already. An application lane closed --
 // its node not answered yet, not a node of the config, or not set at all --
@@ -793,6 +793,14 @@ func (l *liveClient) Paths() []link.PathStat {
 func (l *liveClient) StreamsAvailable() bool {
 	so, ok := l.run().t.(streamOpener)
 	return ok && so.StreamsAvailable()
+}
+
+// StreamsOpen reports how many TCP streams are currently open on the active run.
+func (l *liveClient) StreamsOpen() int {
+	if s, ok := l.run().t.(interface{ StreamsOpen() int }); ok {
+		return s.StreamsOpen()
+	}
+	return 0
 }
 
 // openerTo is the client that opens streams to addr; nil when its lane is

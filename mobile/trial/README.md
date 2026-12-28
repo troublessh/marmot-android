@@ -93,3 +93,7 @@ Flutter 3.50.x. With `CGO_ENABLED=0` no NDK is needed.
 The release build is signed with the debug key; install it on a phone with
 "install unknown apps" allowed. The first connect shows Android's VPN
 permission prompt.
+
+## Core version & transport observability
+
+Targets `tsubasa v1.313.42` (upgraded from `go.mod` `v1.312.25`, compatible with 310/312/313 servers). The Go control plane `/status` emits `streams` (bool) and `streams_open` (int), mapped in `StatsSnapshot.transportChannel` to `UDP · 按流传输` or `UDP · 包模式` (replacing the former hardcoded `UDP+BBR`).

@@ -440,6 +440,9 @@ class StatsSnapshot {
   final int bytesDown;
   final bool secured;
   final int maxWire; // largest wire packet seen, bytes (PMTU)
+  final String? wireTransport; // "udp" or "tcp" from /status
+  final bool? streamsAvailable; // true: TCP carried as streams; false: packet mode
+  final int? streamsOpen; // open TCP streams from /status
   final List<HopStat> hops;
   final DateTime at;
 
@@ -454,6 +457,9 @@ class StatsSnapshot {
     required this.bytesDown,
     required this.secured,
     this.maxWire = 0,
+    this.wireTransport,
+    this.streamsAvailable,
+    this.streamsOpen,
     required this.hops,
     required this.at,
   });
@@ -491,8 +497,48 @@ class StatsSnapshot {
     return ((0.6 * lossPart + 0.4 * rttPart) * 100).clamp(0, 100).round();
   }
 
-  /// e.g. "UDP+BBR": the wire protocol and the stream congestion control.
-  String get transportChannel => 'UDP+BBR';
+  /// Attach real-time transport metadata reported at the top level of /status.
+  StatsSnapshot withStatus({
+    String? wireTransport,
+    bool? streamsAvailable,
+    int? streamsOpen,
+  }) {
+    return StatsSnapshot(
+      rttMs: rttMs,
+      minRttMs: minRttMs,
+      btlBwMbps: btlBwMbps,
+      lossPct: lossPct,
+      delivered: delivered,
+      recovered: recovered,
+      bytesUp: bytesUp,
+      bytesDown: bytesDown,
+      secured: secured,
+      maxWire: maxWire,
+      wireTransport: wireTransport ?? this.wireTransport,
+      streamsAvailable: streamsAvailable ?? this.streamsAvailable,
+      streamsOpen: streamsOpen ?? this.streamsOpen,
+      hops: hops,
+      at: at,
+    );
+  }
+
+  /// Localized mode label from the Go core ("按流传输" / "包模式"), or null
+  /// when connected to an older core that omits `streams`.
+  String? get transportModeLabel {
+    if (streamsAvailable == true) return '按流传输';
+    if (streamsAvailable == false) return '包模式';
+    return null;
+  }
+
+  /// e.g. "UDP · 按流传输" or "UDP · 包模式", falling back to "UDP" when an
+  /// older core does not report `streams`.
+  String get transportChannel {
+    final proto = (wireTransport == null || wireTransport!.isEmpty)
+        ? 'UDP'
+        : wireTransport!.toUpperCase();
+    final mode = transportModeLabel;
+    return mode == null ? proto : '$proto · $mode';
+  }
 
   /// The letter grade beside the score: A at 90+, B at 80+, C at 70+,
   /// D at 60+, E below that.

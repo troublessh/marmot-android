@@ -8,7 +8,6 @@ import (
 
 	"github.com/AFK-in-RL/tsubasa/conf"
 	"github.com/AFK-in-RL/tsubasa/netcfg"
-	"github.com/AFK-in-RL/yamabiko/internal/socks"
 )
 
 // The gateway for the devices at home ([gateway]): a device that takes this
@@ -20,18 +19,18 @@ import (
 //	[gateway]
 //	enabled = true
 //	lan = ["192.168.1.0/24"]  # by default the private networks this machine is on
-func setupLANGateway(doc *conf.Doc, tunName, tunAddr string) (func(), error) {
+func setupLANGateway(doc *conf.Doc, tunName, tunAddr, wan string) (func(), error) {
 	given, err := prefixList(doc, "gateway.lan")
 	if err != nil {
 		return nil, err
 	}
 	tunSubnet, _, _ := netcfg.TunAddrs(tunAddr) // the devices at home are carried by IPv4
-	lans := netcfg.LANGatewayNets(given, socks.LocalNets(), tunSubnet.Masked())
+	lans := netcfg.LANGatewayNets(given, tunSubnet.Masked(), wan)
 	dns := netip.MustParseAddr("1.1.1.1")
 	if servers, _ := dnsServers(doc); len(servers) > 0 {
 		dns = servers[0]
 	}
-	undo, err := netcfg.SetupLANGateway(lans, tunName, dns)
+	undo, err := netcfg.SetupLANGateway(lans, tunName, wan, dns, false)
 	if err != nil {
 		return nil, err
 	}

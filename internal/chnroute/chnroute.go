@@ -48,7 +48,7 @@ func SetCIDRs(cidrs []string) {
 }
 
 // CIDRs returns the China IPv4 CIDR strings (comments and blank lines stripped),
-// ready to hand to netcfg.SetupSplitRoutes as the direct set.
+// ready to hand to netcfg.Routes.Split as the direct set.
 func CIDRs() []string {
 	current.RLock()
 	refreshed := current.cidrs

@@ -172,6 +172,12 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 		if tn, ok := cli.(interface{ TransportName() string }); ok {
 			m["transport"] = tn.TransportName() // udp, or tcp while on the stream
 		}
+		if sa, ok := cli.(interface{ StreamsAvailable() bool }); ok {
+			m["streams"] = sa.StreamsAvailable() // true: TCP carried as streams; false: packet mode
+		}
+		if so, ok := cli.(interface{ StreamsOpen() int }); ok {
+			m["streams_open"] = so.StreamsOpen()
+		}
 		if p, ok := cli.(interface{ Paths() []link.PathStat }); ok {
 			if paths := p.Paths(); len(paths) > 1 {
 				m["paths"] = pathsJSON(paths)

@@ -326,7 +326,7 @@ func Main() {
 	// Off (default) => the plain split tunnel, byte-for-byte unchanged.
 	var engine *appengine.Engine
 	var nsEngine *netstack.Engine
-	// The physical interface is found now, before SetupSplitRoutes makes the
+	// The physical interface is found now, before routes.Split makes the
 	// TUN the default route, so that the lookup still resolves to it.
 	physIdx, physName := physicalInterface()
 	rulesRaw, _ := splitRules(doc.Strs("route.rules"))
@@ -404,6 +404,14 @@ func Main() {
 	// the way its rule or a probe says (internal/names).
 	var desk *names.Desk
 	var deskHosts *netcfg.HostRoutes // the desk's single-address routes, which a move to a new node shares
+	var routes *netcfg.Routes
+	var routesErr error
+	getRoutes := func() (*netcfg.Routes, error) {
+		if routes == nil && routesErr == nil {
+			routes, routesErr = netcfg.NewRoutes(dev.Name())
+		}
+		return routes, routesErr
+	}
 	var waitDesk = func() {}
 	nc, err := parseNamesConfig(doc) // validated at startup
 	if err != nil {
@@ -417,10 +425,11 @@ func Main() {
 		if err != nil {
 			log.Fatalf("yamabiko: %v", err)
 		}
-		hosts, err := netcfg.NewHostRoutes(dev.Name())
+		r, err := getRoutes()
 		if err != nil {
 			log.Fatalf("yamabiko: names: %v", err)
 		}
+		hosts := r.Hosts()
 		deskHosts = hosts
 		skip := append(resolverAddrs(nc.Domestic, nc.Probe), dnsOrNone(doc)...)
 		for _, a := range pinned {
@@ -507,7 +516,7 @@ func Main() {
 		if w := relay.ObfsWarning(cfg.Obfs || cfg.Look != "", addrs[0].String()); w != "" {
 			log.Printf("yamabiko: %s", w)
 		}
-		if w := relay.FakeTCPWarning(cfg.Transport, cfg.Obfs, cfg.ObfsPrefix, cfg.Look, addrs[0].String()); w != "" {
+		if w := relay.PrefixWarning(cfg.Transport, cfg.Obfs, cfg.ObfsPrefix, cfg.Look, addrs[0].String()); w != "" {
 			log.Printf("yamabiko: %s", w)
 		}
 	}
@@ -594,11 +603,14 @@ func Main() {
 
 	// Existing on-link routes (LAN, the tun subnet) are more specific than the
 	// tunnel's /1 halves, so they keep working untouched.
-	revert, err := netcfg.SetupSplitRoutes(direct, dev.Name(), pinned)
+	r, err := getRoutes()
 	if err != nil {
 		log.Fatalf("yamabiko: split-route setup: %v", err)
 	}
-	defer revert()
+	defer r.Close()
+	if err := r.Split(direct, pinned); err != nil {
+		log.Fatalf("yamabiko: split-route setup: %v", err)
+	}
 	home, _ := domesticOf(doc)
 	log.Printf("yamabiko: split tunnel up — %d direct CIDRs (domestic: %s), default via %s",
 		len(direct), home, dev.Name())
@@ -611,11 +623,11 @@ func Main() {
 	if desk != nil {
 		// The networks of the lists have routes of their own beside these,
 		// set again whenever a list changes.
-		if routes, err := netcfg.NewRangeRoutes(dev.Name()); err != nil {
-			log.Printf("yamabiko: names: the lists' networks get no routes of their own (%v)", err)
+		if rr := r.Ranges(); rr == nil {
+			log.Printf("yamabiko: names: the lists' networks get no routes of their own (range routes unavailable)")
 		} else {
-			listRoutes.Store(&listRouting{routes: routes, through: throughResolvers(doc)})
-			defer func() { listRoutes.Store(nil); routes.Close() }()
+			listRoutes.Store(&listRouting{routes: rr, through: throughResolvers(doc)})
+			defer func() { listRoutes.Store(nil); rr.Close() }()
 			routeLists(desk)
 		}
 	}
@@ -656,7 +668,7 @@ func Main() {
 	// gateway go into the tunnel, or out directly, as this machine's own
 	// traffic does, their DNS through the names desk.
 	if doc.Bool("gateway.enabled", false) {
-		undo, err := setupLANGateway(doc, dev.Name(), tunAddr)
+		undo, err := setupLANGateway(doc, dev.Name(), tunAddr, physName)
 		if err != nil {
 			log.Fatalf("yamabiko: gateway: %v", err)
 		}
