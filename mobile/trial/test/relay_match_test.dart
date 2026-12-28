@@ -110,7 +110,7 @@ void main() {
           relay: true);
       expect(matchRelayNode([hk1, hk2, relay], relay), isNull);
       final line = relaySubtitleLine([hk1, hk2, relay], relay);
-      expect(line, contains('HK · 2404:3881:999::9 · 52001'));
+      expect(line, contains('HK · 2404:3881:999::9'));
       expect(line, isNot(contains('V6VPS')));
       expect(line, isNot(contains('HKcloudx')));
     });
@@ -163,23 +163,21 @@ void main() {
       expect(matchRelayNode([a1v4, lax, relay], relay), isNull);
       expect(
         relaySubtitleLine([a1v4, lax, relay], relay),
-        '🌐 2603:c023:…:65d6 · 52001',
+        '🌐 2603:c023:…:65d6',
       );
     });
   });
 
   group('abbreviatedServer', () {
-    test('long IPv6 keeps head, tail and port', () {
-      expect(abbreviatedServer('[$a1v6]:52001'), '2603:c023:…:65d6 · 52001');
+    test('long IPv6 keeps head and tail without port', () {
+      expect(abbreviatedServer('[$a1v6]:52001'), '2603:c023:…:65d6');
     });
 
-    test('short and compressible addresses stay whole', () {
-      expect(abbreviatedServer('129.225.138.45:52000'),
-          '129.225.138.45 · 52000');
-      expect(abbreviatedServer('[2001:db8:0:0:0:0:0:1]:52000'),
-          '2001:db8::1 · 52000');
-      expect(abbreviatedServer('node.example.com:52000'),
-          'node.example.com · 52000');
+    test('short and compressible addresses omit port', () {
+      expect(abbreviatedServer('129.225.138.45:52000'), '129.225.138.45');
+      expect(
+          abbreviatedServer('[2001:db8:0:0:0:0:0:1]:52000'), '2001:db8::1');
+      expect(abbreviatedServer('node.example.com:52000'), 'node.example.com');
     });
   });
 

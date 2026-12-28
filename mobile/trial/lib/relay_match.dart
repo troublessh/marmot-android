@@ -177,20 +177,17 @@ String canonicalHostKey(String server) {
 /// probing keep the original form.
 String abbreviatedServer(String server) {
   final host = _hostPart(server).trim();
-  final port = _portPart(server);
-  final suffix = port == null ? '' : ' · $port';
   final v6 = _parseIpv6(host.split('%').first);
   if (v6 != null) {
     final compressed = _compressIpv6(v6);
-    if (compressed.length <= 26) return '$compressed$suffix';
+    if (compressed.length <= 26) return compressed;
     final head = '${v6[0].toRadixString(16)}:${v6[1].toRadixString(16)}';
-    return '$head:…:${v6[7].toRadixString(16)}$suffix';
+    return '$head:…:${v6[7].toRadixString(16)}';
   }
   if (host.length > 30) {
-    return '${host.substring(0, 18)}…${host.substring(host.length - 8)}'
-        '$suffix';
+    return '${host.substring(0, 18)}…${host.substring(host.length - 8)}';
   }
-  return '$host$suffix';
+  return host;
 }
 
 /// The host part of a host:port server. Bracketed IPv6 keeps what is
