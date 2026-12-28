@@ -134,8 +134,8 @@ class _SettingsPageState extends State<SettingsPage> {
                               ),
                               subtitle: Text(
                                 s.perAppNode.isEmpty
-                                    ? '在「状态 → 分流节点」中为指定应用绑定独立隧道'
-                                    : '已指定 ${s.perAppNode.length} 个应用，可在「状态」或「节点 → 应用节点」管理',
+                                    ? '在「节点 → 应用节点」或「状态 → 分流节点」中绑定独立隧道'
+                                    : '已指定 ${s.perAppNode.length} 个应用，可在「节点 → 应用节点」或「状态」管理',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: YamabikoColors.muted(context),
@@ -147,7 +147,11 @@ class _SettingsPageState extends State<SettingsPage> {
                               contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 8,
                               ),
-                              secondary: Icon(Icons.bolt_rounded, color: accent, size: 22),
+                              secondary: Icon(
+                                Icons.bolt_rounded,
+                                color: accent,
+                                size: 22,
+                              ),
                               value: s.batterySaver,
                               onChanged: s.setBatterySaver,
                               title: const Text(
@@ -157,9 +161,12 @@ class _SettingsPageState extends State<SettingsPage> {
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              subtitle: const Text(
+                              subtitle: Text(
                                 '可选：单路径 · 关闭修复包 · 不跳端口 · 停用 IP 归属查询（会降速）',
-                                style: TextStyle(fontSize: 12),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: YamabikoColors.muted(context),
+                                ),
                               ),
                             ),
                             const Divider(height: 1, indent: 16, endIndent: 16),
@@ -167,7 +174,11 @@ class _SettingsPageState extends State<SettingsPage> {
                               contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 8,
                               ),
-                              secondary: Icon(Icons.swap_horiz_rounded, color: accent, size: 22),
+                              secondary: Icon(
+                                Icons.swap_horiz_rounded,
+                                color: accent,
+                                size: 22,
+                              ),
                               value: s.streamsUdp,
                               onChanged: s.setStreamsUdp,
                               title: const Text(
@@ -177,9 +188,12 @@ class _SettingsPageState extends State<SettingsPage> {
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              subtitle: const Text(
+                              subtitle: Text(
                                 '默认关：UDP 走隧道包（使用修复包）。建议服务端升至 312 后再开启',
-                                style: TextStyle(fontSize: 12),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: YamabikoColors.muted(context),
+                                ),
                               ),
                             ),
                             const Divider(height: 1, indent: 16, endIndent: 16),
@@ -187,7 +201,11 @@ class _SettingsPageState extends State<SettingsPage> {
                               contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 8,
                               ),
-                              secondary: Icon(Icons.travel_explore_outlined, color: accent, size: 22),
+                              secondary: Icon(
+                                Icons.public_rounded,
+                                color: accent,
+                                size: 22,
+                              ),
                               value: s.ipLookup,
                               onChanged: s.setIpLookup,
                               title: const Text(
@@ -197,9 +215,12 @@ class _SettingsPageState extends State<SettingsPage> {
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              subtitle: const Text(
+                              subtitle: Text(
                                 '将无域名的地址交由 ip-api.com 标注归属，离线时仅显示 IP',
-                                style: TextStyle(fontSize: 12),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: YamabikoColors.muted(context),
+                                ),
                               ),
                             ),
                           ],

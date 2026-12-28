@@ -195,6 +195,20 @@ ThemeData _theme(Brightness b) {
       ),
       clipBehavior: Clip.antiAlias,
     ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) return Colors.white;
+        return null;
+      }),
+      trackColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) return derivedAccent;
+        return null;
+      }),
+      trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) return Colors.transparent;
+        return null;
+      }),
+    ),
     navigationBarTheme: NavigationBarThemeData(
       indicatorColor: dark
           ? Color.alphaBlend(
