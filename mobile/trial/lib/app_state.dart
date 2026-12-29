@@ -2130,6 +2130,21 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<String?> removeMeshMachine(String whoId) async {
+    meshBusy = true;
+    notifyListeners();
+    try {
+      await MeshApi.removeMachine(whoId);
+      await refreshMesh();
+      return null;
+    } catch (e) {
+      return friendlyMeshError('$e');
+    } finally {
+      meshBusy = false;
+      notifyListeners();
+    }
+  }
+
   Future<String?> renameMeshMachine(String whoId, String newName) async {
     meshBusy = true;
     notifyListeners();

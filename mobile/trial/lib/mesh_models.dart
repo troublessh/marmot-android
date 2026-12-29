@@ -5,6 +5,15 @@
 
 import 'dart:math';
 
+/// A mesh machine name from a device model: lowercase a-z, 0-9 and '-',
+/// at most 63 chars, no leading/trailing '-'. Empty when nothing usable.
+String meshNameOfModel(String model) {
+  var s = model.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
+  s = s.replaceAll(RegExp(r'^-+|-+$'), '');
+  if (s.length > 63) s = s.substring(0, 63).replaceAll(RegExp(r'-+$'), '');
+  return s;
+}
+
 /// Suffix used when a mesh machine is exposed as a selectable exit.
 const kMeshInsideSuffix = '.internal';
 

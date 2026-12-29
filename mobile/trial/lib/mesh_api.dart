@@ -145,6 +145,11 @@ class MeshApi {
     });
   }
 
+  /// Puts a machine out of the network (removes an old/offline member).
+  static Future<void> removeMachine(String whoId) async {
+    await _post('', {'do': 'out', 'who': whoId});
+  }
+
   /// Updates a machine's display name.
   static Future<void> rename(
     String whoId,

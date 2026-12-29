@@ -100,4 +100,13 @@ void main() {
       expect(friendlyMeshError('404 not found'), contains('/mesh'));
     });
   });
+
+  group('meshNameOfModel', () {
+    test('sanitizes device model to a mesh name', () {
+      expect(meshNameOfModel('Meizu SM-S9110'), 'meizu-sm-s9110');
+      expect(meshNameOfModel('Google Pixel 8 Pro'), 'google-pixel-8-pro');
+      expect(meshNameOfModel('  --weird__name-- '), 'weird-name');
+      expect(meshNameOfModel(''), '');
+    });
+  });
 }

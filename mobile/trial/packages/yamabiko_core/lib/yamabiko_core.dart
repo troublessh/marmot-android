@@ -37,6 +37,10 @@ class YamabikoCore {
   static Future<String> version() async =>
       await _channel.invokeMethod<String>('version') ?? '';
 
+  /// The device maker and model, e.g. "Meizu SM-S9110".
+  static Future<String> deviceModel() async =>
+      await _channel.invokeMethod<String>('deviceModel') ?? '';
+
   /// Raises the system VPN and runs the core in its adapter mode on
   /// [config] (yamabiko's TOML with `tun-addr`, `route.split = "client"` and
   /// no `socks-listen`). The service starts the core, takes what it says the

@@ -429,7 +429,7 @@ func (n *meshNode) leave() error {
 	if err := n.configure(""); err != nil || dir == "" {
 		return err
 	}
-	return putAside(dir)
+	return putAsideKeepingKey(dir)
 }
 
 // configure sets [mesh] dir, and has the node go by it.

@@ -239,13 +239,30 @@ func (n *meshNode) givesBack(id string) error {
 // name is what tells one that is shared from the others.
 func (m *member) name() string { return filepath.Base(string(m.dir)) }
 
-// putAside keeps what this machine had of a network it has left. If it is ever in one again it
-// is as another machine.
+// putAside keeps what this machine had of a network it has left.
 func putAside(dir string) error {
 	if err := os.Rename(dir, dir+time.Now().Format(".left-20060102-150405")); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return nil
+}
+
+// putAsideKeepingKey is putAside for this machine's own network, but its key stays
+// in place: joining again (or founding another network) is as the same machine,
+// not a new localhost-N each time. Without a network file the directory is not
+// loaded on restart, so leaving still sticks.
+func putAsideKeepingKey(dir string) error {
+	key, keyErr := os.ReadFile(filepath.Join(dir, "key"))
+	if err := putAside(dir); err != nil {
+		return err
+	}
+	if keyErr != nil {
+		return nil
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "key"), key, 0o600)
 }
 
 // machine is one that this machine knows by a name: itself, one of its owner's, or one that

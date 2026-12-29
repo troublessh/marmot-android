@@ -175,6 +175,7 @@ class YamabikoCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activ
             "chnrouteInfo" -> result.success(mobile.Mobile.chnrouteInfo())
             "updateChnroute" -> background(result) { mobile.Mobile.updateChnroute() }
             "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "")
+            "deviceModel" -> result.success(listOf(Build.MANUFACTURER, Build.MODEL).filter { it.isNotBlank() }.joinToString(" "))
             "cacheDir" -> result.success(appContext?.cacheDir?.absolutePath ?: "")
             "filesDir" -> result.success(appContext?.filesDir?.absolutePath ?: "")
             "canInstall" -> result.success(canInstall())

@@ -6,6 +6,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:yamabiko_core/yamabiko_core.dart';
+
 import '../app_state.dart';
 import '../mesh_models.dart';
 import '../theme.dart';
@@ -120,6 +122,13 @@ class _MeshSectionState extends State<MeshSection> {
                               mesh.peers[i],
                             ),
                             onCopyIp: (ip) => _copyWithToast(ip, '设备 IP'),
+                            onRemove: mesh.there.contains(mesh.peers[i].id)
+                                ? null
+                                : () => _confirmRemoveMachine(
+                                      context,
+                                      s,
+                                      mesh.peers[i],
+                                    ),
                           ),
                         ],
                       ],
@@ -142,6 +151,13 @@ class _MeshSectionState extends State<MeshSection> {
                           _GuestRow(
                             guest: mesh.guests[i],
                             online: mesh.there.contains(mesh.guests[i].id),
+                            onRemove: mesh.there.contains(mesh.guests[i].id)
+                                ? null
+                                : () => _confirmRemoveMachine(
+                                      context,
+                                      s,
+                                      mesh.guests[i],
+                                    ),
                             onEditGrants: () {
                               final host = mesh.here;
                               if (host != null) {
@@ -693,12 +709,14 @@ class _PeerRow extends StatelessWidget {
   final MeshMachine peer;
   final VoidCallback onTap;
   final ValueChanged<String> onCopyIp;
+  final VoidCallback? onRemove;
 
   const _PeerRow({
     required this.mesh,
     required this.peer,
     required this.onTap,
     required this.onCopyIp,
+    this.onRemove,
   });
 
   @override
@@ -759,20 +777,33 @@ class _PeerRow extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
           color: rttColor.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(999),
         ),
-        child: Text(
-          rttText,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: rttColor,
+            child: Text(
+              rttText,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: rttColor,
+              ),
+            ),
           ),
-        ),
+          if (onRemove != null)
+            PopupMenuButton<String>(
+              tooltip: '更多',
+              onSelected: (_) => onRemove!(),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'remove', child: Text('移除此设备')),
+              ],
+            ),
+        ],
       ),
     );
   }
@@ -782,11 +813,13 @@ class _GuestRow extends StatelessWidget {
   final MeshMachine guest;
   final bool online;
   final VoidCallback onEditGrants;
+  final VoidCallback? onRemove;
 
   const _GuestRow({
     required this.guest,
     required this.online,
     required this.onEditGrants,
+    this.onRemove,
   });
 
   @override
@@ -810,12 +843,25 @@ class _GuestRow extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: Icon(
-        Icons.edit_outlined,
-        size: 18,
-        color: online
-            ? YamabikoColors.running(context)
-            : YamabikoColors.muted(context),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.edit_outlined,
+            size: 18,
+            color: online
+                ? YamabikoColors.running(context)
+                : YamabikoColors.muted(context),
+          ),
+          if (onRemove != null)
+            PopupMenuButton<String>(
+              tooltip: '更多',
+              onSelected: (_) => onRemove!(),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'remove', child: Text('移除此设备')),
+              ],
+            ),
+        ],
       ),
     );
   }
@@ -889,9 +935,17 @@ class _AvatarBadge extends StatelessWidget {
   }
 }
 
+Future<String> _defaultMeshName() async {
+  try {
+    final name = meshNameOfModel(await YamabikoCore.deviceModel());
+    if (name.isNotEmpty) return name;
+  } catch (_) {}
+  return 'android-phone';
+}
+
 Future<void> _openJoinSheet(BuildContext context, AppState s) async {
   final lineCtrl = TextEditingController();
-  final nameCtrl = TextEditingController();
+  final nameCtrl = TextEditingController(text: await _defaultMeshName());
   final clip = await Clipboard.getData(Clipboard.kTextPlain);
   if (clip?.text != null && clip!.text!.trim().isNotEmpty) {
     lineCtrl.text = clip.text!.trim();
@@ -932,13 +986,17 @@ class _JoinMeshSheetState extends State<_JoinMeshSheet> {
       setState(() => _error = '请先粘贴邀请链接或票据');
       return;
     }
+    if (meshNameOfModel(widget.nameCtrl.text).isEmpty) {
+      setState(() => _error = '请输入本机名称（小写字母、数字和 -）');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = '';
     });
     final err = await widget.state.joinMeshNetwork(
       line,
-      widget.nameCtrl.text.trim(),
+      meshNameOfModel(widget.nameCtrl.text),
     );
     if (!mounted) return;
     if (err != null) {
@@ -981,7 +1039,7 @@ class _JoinMeshSheetState extends State<_JoinMeshSheet> {
           TextField(
             controller: widget.nameCtrl,
             decoration: const InputDecoration(
-              labelText: '本机名称（可选）',
+              labelText: '本机名称',
               hintText: '例如：android-phone',
               border: OutlineInputBorder(),
             ),
@@ -1011,7 +1069,8 @@ class _JoinMeshSheetState extends State<_JoinMeshSheet> {
 }
 
 Future<void> _openCreateSheet(BuildContext context, AppState s) async {
-  final nameCtrl = TextEditingController();
+  final nameCtrl = TextEditingController(text: await _defaultMeshName());
+  if (!context.mounted) return;
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -1506,6 +1565,36 @@ Future<void> _openRenameDialog(
   if (!context.mounted) return;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text(err ?? '已重命名为 $next')),
+  );
+}
+
+Future<void> _confirmRemoveMachine(
+  BuildContext context,
+  AppState s,
+  MeshMachine machine,
+) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('移除 ${machine.name}'),
+      content: const Text('将此设备移出组网。旧身份残留移除后不再显示；真机重新加入需新邀请。'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('移除'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  final err = await s.removeMeshMachine(machine.id);
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(err ?? '已移除 ${machine.name}')),
   );
 }
 
