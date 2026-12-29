@@ -17,6 +17,8 @@ import 'package:yamabiko_core/yamabiko_core.dart';
 
 import 'config.dart';
 import 'custom_rule_sets.dart';
+import 'mesh_api.dart';
+import 'mesh_models.dart';
 import 'models.dart';
 import 'theme.dart';
 import 'update.dart';
@@ -2004,6 +2006,146 @@ class AppState extends ChangeNotifier {
     return e;
   }
 
+  // ---- 组网 (mesh) state & actions (MVP + Phase 2) ----
+  MeshState meshState = MeshState.empty();
+  bool meshSupported = true;
+  bool meshBusy = false;
+  bool meshRouteUpdating = false;
+  String meshError = '';
+
+  String get meshSummaryLine {
+    if (!meshSupported) return '待同步核心支持 /mesh';
+    if (!meshState.joined) return '未加入组网 · 轻点配置';
+    return '已加入 · ${meshState.peers.length} 台对端设备';
+  }
+
+  Future<void> refreshMesh() async {
+    final res = await MeshApi.fetch();
+    meshSupported = res.supported;
+    meshState = res.state;
+    meshError = res.error;
+    notifyListeners();
+  }
+
+  Future<(String, String?)> beginMeshNetwork(String name) async {
+    meshBusy = true;
+    meshError = '';
+    notifyListeners();
+    try {
+      final key = await MeshApi.begin(name);
+      await refreshMesh();
+      return (key, null);
+    } catch (e) {
+      final msg = friendlyMeshError('$e');
+      meshError = msg;
+      return ('', msg);
+    } finally {
+      meshBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<String?> joinMeshNetwork(String line, String name) async {
+    meshBusy = true;
+    meshRouteUpdating = true;
+    meshError = '';
+    notifyListeners();
+    try {
+      await MeshApi.join(line, name);
+      await refreshMesh();
+      return null;
+    } catch (e) {
+      final msg = friendlyMeshError('$e');
+      meshError = msg;
+      return msg;
+    } finally {
+      meshBusy = false;
+      meshRouteUpdating = false;
+      notifyListeners();
+    }
+  }
+
+  Future<String?> leaveMeshNetwork({String sharedId = ''}) async {
+    meshBusy = true;
+    meshRouteUpdating = true;
+    meshError = '';
+    notifyListeners();
+    try {
+      await MeshApi.leave(sharedId: sharedId);
+      await refreshMesh();
+      return null;
+    } catch (e) {
+      final msg = friendlyMeshError('$e');
+      meshError = msg;
+      return msg;
+    } finally {
+      meshBusy = false;
+      meshRouteUpdating = false;
+      notifyListeners();
+    }
+  }
+
+  Future<(String, String?)> inviteMesh(String can, {String at = ''}) async {
+    meshBusy = true;
+    notifyListeners();
+    try {
+      final line = await MeshApi.invite(can, at: at);
+      await refreshMesh();
+      return (line, null);
+    } catch (e) {
+      return ('', friendlyMeshError('$e'));
+    } finally {
+      meshBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<(String, String?)> shareMesh(List<MeshGrant> only) async {
+    meshBusy = true;
+    notifyListeners();
+    try {
+      final line = await MeshApi.share(only);
+      await refreshMesh();
+      return (line, null);
+    } catch (e) {
+      return ('', friendlyMeshError('$e'));
+    } finally {
+      meshBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<String?> regrantMesh(String whoId, List<MeshGrant> only) async {
+    meshBusy = true;
+    notifyListeners();
+    try {
+      await MeshApi.regrant(whoId, only);
+      await refreshMesh();
+      return null;
+    } catch (e) {
+      return friendlyMeshError('$e');
+    } finally {
+      meshBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<String?> renameMeshMachine(String whoId, String newName) async {
+    meshBusy = true;
+    notifyListeners();
+    try {
+      await MeshApi.rename(whoId, newName);
+      await refreshMesh();
+      return null;
+    } catch (e) {
+      return friendlyMeshError('$e');
+    } finally {
+      meshBusy = false;
+      notifyListeners();
+    }
+  }
+
+  @override
   void dispose() {
     _stopPolling();
     super.dispose();

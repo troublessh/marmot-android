@@ -9,11 +9,13 @@ import '../relay_match.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'import_page.dart';
+import 'mesh_section.dart';
 import 'node_edit_page.dart';
 import 'subscription_page.dart';
 
 class NodesPage extends StatefulWidget {
-  const NodesPage({super.key});
+  final int initialTab;
+  const NodesPage({super.key, this.initialTab = 0});
 
   @override
   State<NodesPage> createState() => _NodesPageState();
@@ -23,8 +25,8 @@ class _NodesPageState extends State<NodesPage> {
   String _query = '';
   bool _seen = false;
 
-  // 全部节点 / 应用节点 tabs: 0 = all saved nodes, 1 = nodes with pinned apps.
-  int _tab = 0;
+  // 0 = 全部节点, 1 = 应用节点, 2 = 组网.
+  late int _tab = widget.initialTab;
 
   // Probe every node's latency each time the tab comes on screen: the shell
   // turns TickerMode off for hidden tabs, so this fires again on the next
@@ -184,21 +186,23 @@ class _NodesPageState extends State<NodesPage> {
                     ),
                   ),
                 ),
-              if (s.nodes.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                  child: SegmentedControl<int>(
-                    values: const [0, 1],
-                    labels: [
-                      '全部节点 (${s.nodes.length})',
-                      '应用节点 ($appNodeCount)',
-                    ],
-                    value: _tab,
-                    onChanged: (v) => setState(() => _tab = v),
-                  ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: SegmentedControl<int>(
+                  values: const [0, 1, 2],
+                  labels: [
+                    '全部节点 (${s.nodes.length})',
+                    '应用节点 ($appNodeCount)',
+                    '组网',
+                  ],
+                  value: _tab,
+                  onChanged: (v) => setState(() => _tab = v),
                 ),
+              ),
               Expanded(
-                child: s.nodes.isEmpty
+                child: _tab == 2
+                    ? MeshSection(state: s)
+                    : s.nodes.isEmpty
                     ? const _EmptyNodes()
                     : RefreshIndicator(
                         onRefresh: () => AppState.instance.probeLatencies(),

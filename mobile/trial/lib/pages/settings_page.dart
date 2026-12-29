@@ -14,6 +14,7 @@ import '../update_ui.dart';
 import '../widgets.dart';
 import 'design_page.dart';
 import 'logs_page.dart';
+import 'nodes_page.dart';
 import 'per_app_page.dart';
 import 'split_page.dart';
 
@@ -114,6 +115,13 @@ class _SettingsPageState extends State<SettingsPage> {
                               title: '分应用代理',
                               subtitle: _perAppLine(s),
                               onTap: () => _push(const PerAppPage()),
+                            ),
+                            const Divider(height: 1, indent: 16, endIndent: 16),
+                            _Entry(
+                              icon: Icons.hub_outlined,
+                              title: '组网设备',
+                              subtitle: s.meshSummaryLine,
+                              onTap: () => _push(const NodesPage(initialTab: 2)),
                             ),
                             const Divider(height: 1, indent: 16, endIndent: 16),
                             ListTile(
