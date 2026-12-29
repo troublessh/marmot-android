@@ -93,6 +93,39 @@ void main() {
     });
   });
 
+  group('mesh cleanup', () {
+    test('counts offline peers, guests, and pending invitations', () {
+      final state = MeshState.fromJson({
+        'state': 'in',
+        'self': 'me',
+        'nodes': [
+          {
+            'id': 'me',
+            'name': 'phone',
+            'links': [
+              {'to': 'online', 'rtt_ms': 20.0},
+            ],
+          },
+          {'id': 'online', 'name': 'a1'},
+          {'id': 'offline', 'name': 'old-phone'},
+          {'id': 'guest-offline', 'name': 'guest', 'guest': true},
+        ],
+        'invitations': [
+          {'id': 'invite-1'},
+        ],
+      });
+
+      expect(state.staleItemCount, 3);
+    });
+
+    test('keeps dependents that were not selected for removal', () {
+      expect(
+        meshCleanupStayIds(['keep', 'remove-too'], {'remove-too'}),
+        ['keep'],
+      );
+    });
+  });
+
   group('friendlyMeshError', () {
     test('translates common errors to Chinese', () {
       expect(friendlyMeshError('invitation expired'), contains('过期'));

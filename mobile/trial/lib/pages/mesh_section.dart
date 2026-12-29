@@ -81,6 +81,7 @@ class _MeshSectionState extends State<MeshSection> {
                       _openShareSheet(context, s, mesh, self);
                     }
                   },
+                  onCleanup: () => _openCleanupSheet(context, s, mesh),
                   onRename: () {
                     final self = mesh.here;
                     if (self != null) _openRenameDialog(context, s, self);
@@ -91,6 +92,12 @@ class _MeshSectionState extends State<MeshSection> {
                 _SectionHeader(
                   title: '网络设备',
                   trailing: '${mesh.peers.length} 台',
+                  actionLabel: mesh.staleItemCount > 0
+                      ? '清除无用 (${mesh.staleItemCount})'
+                      : null,
+                  onAction: mesh.staleItemCount > 0
+                      ? () => _openCleanupSheet(context, s, mesh)
+                      : null,
                 ),
                 const SizedBox(height: 6),
                 if (mesh.peers.isEmpty)
@@ -357,7 +364,14 @@ class _MeshSectionState extends State<MeshSection> {
 class _SectionHeader extends StatelessWidget {
   final String title;
   final String trailing;
-  const _SectionHeader({required this.title, required this.trailing});
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  const _SectionHeader({
+    required this.title,
+    required this.trailing,
+    this.actionLabel,
+    this.onAction,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -373,7 +387,7 @@ class _SectionHeader extends StatelessWidget {
               color: YamabikoColors.muted(context),
             ),
           ),
-          const Spacer(),
+          const SizedBox(width: 6),
           Text(
             trailing,
             style: TextStyle(
@@ -381,6 +395,23 @@ class _SectionHeader extends StatelessWidget {
               color: YamabikoColors.muted(context),
             ),
           ),
+          const Spacer(),
+          if (actionLabel != null && onAction != null)
+            TextButton.icon(
+              onPressed: onAction,
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                foregroundColor: YamabikoColors.stopped(context),
+              ),
+              icon: const Icon(Icons.cleaning_services_outlined, size: 15),
+              label: Text(
+                actionLabel!,
+                style:
+                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+            ),
         ],
       ),
     );
@@ -516,7 +547,11 @@ class _UnjoinedCard extends StatelessWidget {
                       vertical: 12,
                     ),
                   ),
-                  child: const Text('粘贴邀请加入', maxLines: 1),
+                  child: const Text(
+                    '粘贴邀请加入',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
@@ -529,7 +564,11 @@ class _UnjoinedCard extends StatelessWidget {
                       vertical: 12,
                     ),
                   ),
-                  child: const Text('创建新网络', maxLines: 1),
+                  child: const Text(
+                    '创建新网络',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
             ],
@@ -554,6 +593,7 @@ class _SelfDeviceCard extends StatelessWidget {
   final ValueChanged<String> onCopyIp;
   final VoidCallback onInvite;
   final VoidCallback onShare;
+  final VoidCallback onCleanup;
   final VoidCallback onRename;
   final VoidCallback onLeave;
 
@@ -563,6 +603,7 @@ class _SelfDeviceCard extends StatelessWidget {
     required this.onCopyIp,
     required this.onInvite,
     required this.onShare,
+    required this.onCleanup,
     required this.onRename,
     required this.onLeave,
   });
@@ -668,6 +709,8 @@ class _SelfDeviceCard extends StatelessWidget {
                       onInvite();
                     case 'share':
                       onShare();
+                    case 'cleanup':
+                      onCleanup();
                     case 'rename':
                       onRename();
                     case 'leave':
@@ -677,6 +720,7 @@ class _SelfDeviceCard extends StatelessWidget {
                 itemBuilder: (_) => const [
                   PopupMenuItem(value: 'invite', child: Text('邀请新设备')),
                   PopupMenuItem(value: 'share', child: Text('共享端口 / 服务')),
+                  PopupMenuItem(value: 'cleanup', child: Text('清除无用节点')),
                   PopupMenuItem(value: 'rename', child: Text('重命名本机')),
                   PopupMenuDivider(),
                   PopupMenuItem(value: 'leave', child: Text('离开网络')),
@@ -1648,4 +1692,255 @@ Future<void> _openScanHintDialog(BuildContext context) async {
       ],
     ),
   );
+}
+
+Future<void> _openCleanupSheet(
+  BuildContext context,
+  AppState s,
+  MeshState mesh,
+) async {
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) => _CleanupMeshSheet(state: s, mesh: mesh),
+  );
+}
+
+class _CleanupCandidate {
+  final String id;
+  final String title;
+  final String subtitle;
+  final bool needsOwnerKey;
+  const _CleanupCandidate({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    this.needsOwnerKey = false,
+  });
+}
+
+class _CleanupMeshSheet extends StatefulWidget {
+  final AppState state;
+  final MeshState mesh;
+  const _CleanupMeshSheet({required this.state, required this.mesh});
+
+  @override
+  State<_CleanupMeshSheet> createState() => _CleanupMeshSheetState();
+}
+
+class _CleanupMeshSheetState extends State<_CleanupMeshSheet> {
+  late final List<_CleanupCandidate> _items;
+  late final Set<String> _selected;
+  final _keyCtrl = TextEditingController();
+  bool _busy = false;
+  String _error = '';
+
+  @override
+  void initState() {
+    super.initState();
+    final m = widget.mesh;
+    final selfRank = m.here?.rank ?? 0;
+    bool needsKey(MeshMachine machine) =>
+        selfRank > 0 && machine.rank <= selfRank;
+    _items = [
+      for (final p in m.peers)
+        if (!m.there.contains(p.id))
+          _CleanupCandidate(
+            id: p.id,
+            title: p.name,
+            subtitle: '离线设备 · ${meshHostOnly(p.inside)}',
+            needsOwnerKey: needsKey(p),
+          ),
+      for (final g in m.guests)
+        if (!m.there.contains(g.id))
+          _CleanupCandidate(
+            id: g.id,
+            title: g.name,
+            subtitle: '离线访客',
+            needsOwnerKey: needsKey(g),
+          ),
+      for (final inv in m.invitations)
+        _CleanupCandidate(
+          id: inv.id,
+          title: inv.guest ? '未使用的访客共享' : '未使用的成员邀请',
+          subtitle: inv.until != null
+              ? '有效期至 ${inv.until!.month}/${inv.until!.day}'
+              : '待使用票据',
+        ),
+    ];
+    _selected = {for (final item in _items) item.id};
+  }
+
+  @override
+  void dispose() {
+    _keyCtrl.dispose();
+    super.dispose();
+  }
+
+  bool get _needsKey =>
+      _items.any((i) => _selected.contains(i.id) && i.needsOwnerKey);
+
+  Future<void> _submit() async {
+    if (_selected.isEmpty) {
+      setState(() => _error = '请至少选择一项');
+      return;
+    }
+    if (_needsKey && _keyCtrl.text.trim().isEmpty) {
+      setState(() => _error = '移出更早加入的设备需要填写网络主密钥');
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      _busy = true;
+      _error = '';
+    });
+    final (removed, err) = await widget.state.cleanupUnusedMeshNodes(
+      _selected.toList(),
+      key: _keyCtrl.text.trim(),
+    );
+    if (!mounted) return;
+    if (removed == 0 && err != null) {
+      setState(() {
+        _busy = false;
+        _error = err;
+      });
+      return;
+    }
+    Navigator.pop(context);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          err == null
+              ? '已清除 $removed 个无用节点/邀请'
+              : '已清除 $removed 项，部分失败：$err',
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.viewInsetsOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 20, 20, bottom + 24),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '清除无用节点',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            if (_items.isEmpty) ...[
+              Text(
+                '当前没有离线设备、离线访客或待使用邀请。',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: YamabikoColors.muted(context),
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('知道了'),
+                ),
+              ),
+            ] else ...[
+              Text(
+                '勾选要移出网络的离线设备或撤销未使用的邀请票据。未勾选的关联设备会保留。',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: YamabikoColors.muted(context),
+                ),
+              ),
+              const SizedBox(height: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 280),
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final item in _items)
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: _selected.contains(item.id),
+                        onChanged: _busy
+                            ? null
+                            : (checked) => setState(() {
+                                  if (checked == true) {
+                                    _selected.add(item.id);
+                                  } else {
+                                    _selected.remove(item.id);
+                                  }
+                                }),
+                        title: Text(
+                          item.title,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          item.needsOwnerKey
+                              ? '${item.subtitle}（需主密钥）'
+                              : item.subtitle,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: YamabikoColors.muted(context),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (_needsKey) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _keyCtrl,
+                  obscureText: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: const InputDecoration(
+                    labelText: '网络主密钥（移出更早加入的设备时必填）',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+              if (_error.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _error,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: YamabikoColors.stopped(context),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: YamabikoColors.stopped(context),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: _busy ? null : _submit,
+                  child: Text(
+                    _busy ? '清理中…' : '移出已选 (${_selected.length})',
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }

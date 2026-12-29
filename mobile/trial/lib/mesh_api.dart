@@ -145,9 +145,34 @@ class MeshApi {
     });
   }
 
-  /// Puts a machine out of the network (removes an old/offline member).
-  static Future<void> removeMachine(String whoId) async {
-    await _post('', {'do': 'out', 'who': whoId});
+  /// Machines that would also leave if [whoId] were put out, because they
+  /// joined by its word alone. Callers pass the ones to keep as `stay`.
+  static Future<List<String>> withMachine(String whoId) async {
+    final res = await _post('', {'do': 'with', 'who': whoId});
+    final raw = res['With'] ?? res['with'];
+    return [
+      for (final item in (raw as List?) ?? const [])
+        if (item is Map) '${item['ID'] ?? item['id'] ?? ''}',
+    ].where((id) => id.isNotEmpty).toList();
+  }
+
+  /// Puts a machine out of the network, or revokes an unused invitation.
+  /// [stay] keeps dependent machines that would otherwise leave with it;
+  /// removing a machine that came before this one requires the owner [key].
+  static Future<void> removeMachine(
+    String whoId, {
+    List<String> stay = const [],
+    String key = '',
+  }) async {
+    await _post(
+      '',
+      {
+        'do': 'out',
+        'who': whoId,
+        if (stay.isNotEmpty) 'stay': stay,
+      },
+      key: key,
+    );
   }
 
   /// Updates a machine's display name.

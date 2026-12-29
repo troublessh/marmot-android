@@ -343,6 +343,13 @@ class MeshState {
   bool get joined => state == 'in' || state == 'coming' || state == 'late';
   MeshMachine? get here => all.where((m) => m.id == self).firstOrNull;
   List<MeshMachine> get peers => all.where((m) => m.id != self).toList();
+
+  /// Offline members/guests plus invitations that have not been redeemed.
+  int get staleItemCount =>
+      peers.where((m) => !there.contains(m.id)).length +
+      guests.where((m) => !there.contains(m.id)).length +
+      invitations.length;
+
   bool get admits => here?.admits ?? false;
   bool canChange(MeshMachine m) => admits && here != null && m.rank > here!.rank;
   int get totalNetworkCount => (joined ? 1 : 0) + shared.length;
@@ -368,6 +375,16 @@ class MeshState {
     return _between(here, peer);
   }
 }
+
+/// Dependent machines to keep when putting one out: everything that would
+/// leave with it except machines the user also selected for removal.
+List<String> meshCleanupStayIds(
+  Iterable<String> withIds,
+  Set<String> selectedIds,
+) => [
+      for (final id in withIds)
+        if (!selectedIds.contains(id)) id,
+    ];
 
 /// Converts raw Go core / HTTP errors into concise Chinese messages.
 String friendlyMeshError(String raw) {

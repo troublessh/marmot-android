@@ -2134,11 +2134,51 @@ class AppState extends ChangeNotifier {
     meshBusy = true;
     notifyListeners();
     try {
-      await MeshApi.removeMachine(whoId);
+      // Keep machines that joined by this one's word alone: removing one
+      // stale identity must not cascade into removing its dependents.
+      final stay = await MeshApi.withMachine(whoId);
+      await MeshApi.removeMachine(whoId, stay: stay);
       await refreshMesh();
       return null;
     } catch (e) {
       return friendlyMeshError('$e');
+    } finally {
+      meshBusy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Removes selected stale/offline peers, guests, or pending invitations.
+  /// Dependents that were not selected are kept (`stay`); selected
+  /// dependents removed by cascade are counted once. Returns
+  /// `(removedCount, firstError)`.
+  Future<(int, String?)> cleanupUnusedMeshNodes(
+    List<String> ids, {
+    String key = '',
+  }) async {
+    meshBusy = true;
+    notifyListeners();
+    final selected = ids.toSet();
+    final removedIds = <String>{};
+    String? firstErr;
+    try {
+      for (final id in ids) {
+        if (removedIds.contains(id)) continue;
+        try {
+          final withIds = await MeshApi.withMachine(id);
+          await MeshApi.removeMachine(
+            id,
+            stay: meshCleanupStayIds(withIds, selected),
+            key: key.trim(),
+          );
+          removedIds.add(id);
+          removedIds.addAll(withIds.where(selected.contains));
+        } catch (e) {
+          firstErr ??= friendlyMeshError('$e');
+        }
+      }
+      await refreshMesh();
+      return (removedIds.length, firstErr);
     } finally {
       meshBusy = false;
       notifyListeners();
