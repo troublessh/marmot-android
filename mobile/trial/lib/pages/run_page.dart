@@ -269,27 +269,34 @@ class _NoNodeCard extends StatelessWidget {
   }
 }
 
-/// The main node's card: the big flag and name, its address, the state
-/// pill, its feature tags, and the full-width connect / disconnect button.
-/// nodeFlag (geo.dart) reads the country out of the node name and returns
-/// the flag emoji itself, 🌐 when the name says nothing.
-class _StatusCard extends StatelessWidget {
+/// The main node's card: flag + name only in the header, the dynamic
+/// three-metric strip （质量 / 延迟 / 活动流）, static parameters folded into
+/// 连接详情， and the big round connect button (icon only, uptime inside,
+/// ring coloured from the theme accent token).
+class _StatusCard extends StatefulWidget {
   final AppState s;
   final StatsSnapshot? stats;
   final NodeConfig node;
   const _StatusCard({required this.s, required this.stats, required this.node});
 
   @override
+  State<_StatusCard> createState() => _StatusCardState();
+}
+
+class _StatusCardState extends State<_StatusCard> {
+  bool _detailsOpen = false;
+
+  @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final s = widget.s;
+    final node = widget.node;
     final connected = s.isConnected;
     final busy = s.isBusy;
-    final st = connected ? stats : null;
-    final chips = <String>[
-      if (st != null) '质量 ${_qualityOf(st.rttMs)}',
+    final st = connected ? widget.stats : null;
+    final staticTags = <String>[
       if (st != null && st.secured) 'ML-KEM-768 加密',
       if (st != null) st.transportChannel,
-      if (st != null && (st.streamsOpen ?? 0) > 0) '${st.streamsOpen} 条活动流',
       ...node.featureTags,
     ];
 
@@ -316,30 +323,15 @@ class _StatusCard extends StatelessWidget {
               ),
               const SizedBox(width: 14),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      node.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      node.server,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: YamabikoColors.muted(context),
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  node.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -350,45 +342,111 @@ class _StatusCard extends StatelessWidget {
               ),
             ],
           ),
-          if (chips.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final c in chips)
-                  FeatureTag(c, green: c == '质量 优秀' || c == '质量 良好'),
-              ],
-            ),
-          ],
-          const SizedBox(height: 16),
-          _ConnectButton(
-            connected: connected,
-            busy: busy,
-            onTap: () {
-              HapticFeedback.mediumImpact();
-              connected ? s.stop() : s.start();
-            },
-          ),
           const SizedBox(height: 16),
           Row(
             children: [
               Expanded(
-                child: _kv(
+                child: _metric(
                   context,
-                  '运行时长',
-                  connected ? _fmtDuration(s.uptime) : '—',
+                  '链路质量',
+                  st != null ? _qualityOf(st.rttMs) : '—',
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
-                child: _kv(
+                child: _metric(
                   context,
                   '当前延迟',
                   st != null ? '${st.rttMs.toStringAsFixed(0)} ms' : '—',
                 ),
               ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _metric(
+                  context,
+                  '活动流',
+                  st != null ? '${st.streamsOpen ?? 0} 条' : '—',
+                ),
+              ),
             ],
+          ),
+          const SizedBox(height: 20),
+          Center(
+            child: _RoundConnectButton(
+              connected: connected,
+              busy: busy,
+              uptime: connected ? _fmtDuration(s.uptime) : null,
+              onTap: () {
+                HapticFeedback.mediumImpact();
+                connected ? s.stop() : s.start();
+              },
+            ),
+          ),
+          if (staticTags.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _detailsOpen = !_detailsOpen),
+              child: Row(
+                children: [
+                  Text(
+                    '连接详情',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: YamabikoColors.muted(context),
+                    ),
+                  ),
+                  Icon(
+                    _detailsOpen
+                        ? Icons.expand_less
+                        : Icons.expand_more,
+                    size: 18,
+                    color: YamabikoColors.muted(context),
+                  ),
+                ],
+              ),
+            ),
+            if (_detailsOpen) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final c in staticTags) FeatureTag(c),
+                ],
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _metric(BuildContext context, String label, String value) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: dark ? YamabikoColors.tileDark : YamabikoColors.tile,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              color: YamabikoColors.muted(context),
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
         ],
       ),
@@ -448,92 +506,79 @@ class _StatusPill extends StatelessWidget {
   }
 }
 
-Widget _kv(BuildContext context, String label, String value) {
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        label,
-        style: TextStyle(fontSize: 12, color: YamabikoColors.muted(context)),
-      ),
-      const SizedBox(height: 3),
-      Text(
-        value,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-      ),
-    ],
-  );
-}
-
-/// The main node's full-width connect / disconnect button. Same switch
-/// logic as the old round button: tap starts when stopped, stops when
-/// connected, and does nothing while a start/stop is in flight.
-class _ConnectButton extends StatelessWidget {
+/// The big round connect / disconnect button: icon only, uptime inside
+/// while connected, ring and glow from the theme accent token so it
+/// follows whichever palette is active. Tap starts when stopped, stops
+/// when connected, and does nothing while a start/stop is in flight.
+class _RoundConnectButton extends StatelessWidget {
   final bool connected;
   final bool busy;
+  final String? uptime;
   final VoidCallback onTap;
-  const _ConnectButton({
+  const _RoundConnectButton({
     required this.connected,
     required this.busy,
+    required this.uptime,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final accent = YamabikoColors.accent;
-    final label = busy ? '连接中…' : (connected ? '断开' : '连接');
-    final fg = connected ? YamabikoColors.red : Colors.white;
+    final accent = YamabikoColors.accentFor(context);
+    final ring = connected
+        ? accent
+        : YamabikoColors.muted(context).withValues(alpha: 0.35);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: busy ? null : onTap,
       child: Container(
-        height: 48,
+        width: 148,
+        height: 148,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: connected
-              ? (dark ? YamabikoColors.tileDark : YamabikoColors.tile)
-              : accent,
-          borderRadius: BorderRadius.circular(14),
+          shape: BoxShape.circle,
+          color: dark ? YamabikoColors.tileDark : YamabikoColors.tile,
+          border: Border.all(color: ring, width: 3),
           boxShadow: connected
-              ? null
-              : [
+              ? [
                   BoxShadow(
-                    color: accent.withValues(alpha: 0.32),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
+                    color: accent.withValues(alpha: 0.45),
+                    blurRadius: 24,
+                    spreadRadius: 2,
                   ),
-                ],
+                ]
+              : null,
         ),
-        child: Row(
+        child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (busy)
-              const SizedBox(
-                width: 18,
-                height: 18,
+              SizedBox(
+                width: 36,
+                height: 36,
                 child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
+                  strokeWidth: 3,
+                  color: accent,
                 ),
               )
             else
               Icon(
                 connected ? Icons.stop_rounded : Icons.play_arrow_rounded,
-                color: fg,
-                size: 22,
+                color: connected ? accent : YamabikoColors.muted(context),
+                size: 44,
               ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: fg,
+            if (uptime != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                uptime!,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: YamabikoColors.muted(context),
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),
