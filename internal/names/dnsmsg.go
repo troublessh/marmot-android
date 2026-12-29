@@ -182,6 +182,35 @@ func reply(query []byte, q question, rcode int) []byte {
 	return out
 }
 
+// replyAddrs answers a question with the addresses of its type among addrs
+// (A for IPv4, AAAA for IPv6), a short TTL: a machine of one's own network
+// may move, and the answer is asked here again cheaply.
+func replyAddrs(query []byte, q question, addrs []netip.Addr) []byte {
+	out := reply(query, q, rcodeOK)
+	n := 0
+	for _, a := range addrs {
+		var typ uint16
+		var raw []byte
+		switch {
+		case a.Is4() && q.Type == typeA:
+			typ, raw = typeA, a.AsSlice()
+		case a.Is6() && !a.Is4In6() && q.Type == typeAAAA:
+			typ, raw = typeAAAA, a.AsSlice()
+		default:
+			continue
+		}
+		out = append(out, 0xC0, 0x0C) // the question's name
+		out = binary.BigEndian.AppendUint16(out, typ)
+		out = binary.BigEndian.AppendUint16(out, classIN)
+		out = binary.BigEndian.AppendUint32(out, 30)
+		out = binary.BigEndian.AppendUint16(out, uint16(len(raw)))
+		out = append(out, raw...)
+		n++
+	}
+	binary.BigEndian.PutUint16(out[6:], uint16(n))
+	return out
+}
+
 // buildQuery makes a query for name's type-typ records. With a valid subnet it
 // carries the EDNS client-subnet option (RFC 7871) naming it: the resolver is
 // asked to answer as it would a client there.

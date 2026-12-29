@@ -253,6 +253,7 @@ type deskParts struct {
 	physName  string
 	write     func([]byte) error
 	hosts     names.HostRouter
+	local     func(name string) ([]netip.Addr, bool) // names answered here: mesh machines
 	logf      func(string, ...any)
 	// Where the two resolvers' sockets are opened, when not as below: a run
 	// whose adapter is the system's opens the probes' inside the tunnel itself.
@@ -312,6 +313,7 @@ func newDesk(p deskParts) (*names.Desk, error) {
 		Subnet:     p.cfg.Subnet,
 		Own:        func(port uint16) bool { return probe.Owns(port) || domestic.Owns(port) },
 		Routes:     p.hosts,
+		Local:      p.local,
 		ServeStale: p.cfg.ServeStale,
 		ToApp:      p.write,
 		Logf:       p.logf,

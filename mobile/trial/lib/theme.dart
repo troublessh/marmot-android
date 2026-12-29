@@ -183,4 +183,4 @@ List<String> fontFallbackFor(Locale locale) {
 }
 
 /// The app's own release, shown at the foot of the settings page.
-const String kAppVersion = '2.11.0';
+const String kAppVersion = '2.11.1';

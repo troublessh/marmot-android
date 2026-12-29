@@ -79,6 +79,10 @@ type Options struct {
 	// packets the desk must let through untouched.
 	Own    func(port uint16) bool
 	Routes HostRouter
+	// Local answers a name here, with no resolver asked: the machines of
+	// this one's own network, under their suffix. ok=false leaves the
+	// question to the rules below.
+	Local func(name string) (addrs []netip.Addr, ok bool)
 	// ServeStale keeps the answers that come through the tunnel and gives
 	// them again, until their TTL and for this long after, while a question
 	// renews them (cache.go). Zero keeps none.
@@ -404,6 +408,14 @@ func (d *Desk) RouteOutbound(pkt []byte) (forward bool) {
 	none := func() bool {
 		d.answer(u, reply(u.Payload, q, rcodeOK))
 		return false
+	}
+	if d.opt.Local != nil {
+		if addrs, ok := d.opt.Local(q.Name); ok {
+			d.count(func(s *Stats) { s.Questions++ })
+			d.answer(u, replyAddrs(u.Payload, q, addrs))
+			d.record(now, q, Decision{Verdict: "local"})
+			return false
+		}
 	}
 	verdict, rule := d.rules.Load().Match(q.Name)
 	switch verdict {

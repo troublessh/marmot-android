@@ -63,6 +63,7 @@ type cfgFields struct {
 	Calibrate   bool           `json:"calibrate"`
 	PMTU        bool           `json:"pmtu"`
 	Keepalive   string         `json:"keepalive"`
+	MeshDir     string         `json:"mesh_dir,omitempty"`
 	Hop         string         `json:"hop"`
 	Report      string         `json:"report"`
 	Autotune    string         `json:"autotune"`

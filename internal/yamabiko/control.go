@@ -919,6 +919,8 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 		}
 	})
 
+	meshHandlers(mux, &configMu)
+
 	return localGuard(mux)
 }
 

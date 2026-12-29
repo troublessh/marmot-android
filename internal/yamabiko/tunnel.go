@@ -237,6 +237,20 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 
 	sys := newSystemDevice(dev, blockIPv6(doc), carryIPv6(doc))
 	sys.meter = meter
+
+	// This machine as a node of its owner's mesh network. Its state lives
+	// in the state directory, so a network joined once is rejoined on the
+	// next run; its packets are taken before anything else sees them. The
+	// system's adapter already routes everything here, so the routes the
+	// node asks for need no telling.
+	mesh := newMeshNode(ctx, doc, "", "", relay.Adapter{
+		Addr:  tunPrefix.Addr(),
+		MTU:   mtu,
+		Write: sys.WritePacket,
+	}, cfg)
+	mesh.ofSystem(opt.StateDir, func([]netip.Prefix) {})
+	mesh.start()
+	defer mesh.stop()
 	toApps := sys.toApps
 
 	// Direct connections end in a stack here and are opened again outside.
@@ -290,6 +304,12 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 		desk, err = newDesk(deskParts{
 			cfg: nc, rules: rules, direct: direct, skip: skip, refuse6: blockIPv6(doc), carry6: carryIPv6(doc),
 			write: toApps, hosts: dr, logf: log.Printf,
+			local: func(name string) ([]netip.Addr, bool) {
+				if !strings.HasSuffix(name, insideName) {
+					return nil, false
+				}
+				return insideNamed(name)
+			},
 			domesticDial: (&net.Dialer{}).DialContext,
 			probeDial: func(ctx context.Context, network, address string) (net.Conn, error) {
 				c, err := inside.DialContext(ctx, network, address)
@@ -337,8 +357,10 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	go streamEngine.Run(ctx)
 	defer streamEngine.Close()
 
-	// The desk reads a question first; what is direct leaves next; the streams
-	// take what both leave for the tunnel.
+	// The mesh takes what is for another of the owner's machines first; the
+	// desk reads a question next; what is direct leaves after that; the
+	// streams take what all of them leave for the tunnel.
+	sys.routers = append(sys.routers, mesh)
 	if desk != nil {
 		sys.routers = append(sys.routers, desk)
 	}
