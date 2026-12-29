@@ -14,7 +14,7 @@ import '../update_ui.dart';
 import '../widgets.dart';
 import 'design_page.dart';
 import 'logs_page.dart';
-import 'nodes_page.dart';
+import 'mesh_section.dart';
 import 'per_app_page.dart';
 import 'split_page.dart';
 
@@ -121,7 +121,17 @@ class _SettingsPageState extends State<SettingsPage> {
                               icon: Icons.hub_outlined,
                               title: '组网设备',
                               subtitle: s.meshSummaryLine,
-                              onTap: () => _push(const NodesPage(initialTab: 2)),
+                              onTap: () => _push(
+                                Scaffold(
+                                  appBar: AppBar(title: const Text('组网设备')),
+                                  body: ListenableBuilder(
+                                    listenable: AppState.instance,
+                                    builder: (_, _) => MeshSection(
+                                      state: AppState.instance,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                             const Divider(height: 1, indent: 16, endIndent: 16),
                             ListTile(

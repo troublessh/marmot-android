@@ -494,14 +494,26 @@ class _UnjoinedCard extends StatelessWidget {
               Expanded(
                 child: FilledButton(
                   onPressed: busy ? null : onJoin,
-                  child: const Text('粘贴邀请加入'),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 12,
+                    ),
+                  ),
+                  child: const Text('粘贴邀请加入', maxLines: 1),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: OutlinedButton(
                   onPressed: busy ? null : onCreate,
-                  child: const Text('创建新网络'),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 12,
+                    ),
+                  ),
+                  child: const Text('创建新网络', maxLines: 1),
                 ),
               ),
             ],

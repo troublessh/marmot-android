@@ -543,6 +543,9 @@ func (d *systemDevice) pump(ctx context.Context) {
 			continue
 		}
 		if shouldBlockDoT(pkt) {
+			if reply := d.v6.refuseDoT(pkt, time.Now()); reply != nil {
+				_ = d.toApps(reply)
+			}
 			continue
 		}
 		if !d.routers.RouteOutbound(pkt) {
@@ -761,6 +764,38 @@ func (s *v6Refuser) refuse(pkt []byte, now time.Time) []byte {
 	if rst := nat.Reset6(pkt); rst != nil {
 		return rst
 	}
+	reply := nat.Unreachable6(pkt)
+	if reply == nil || !s.take(now) {
+		return nil
+	}
+	return reply
+}
+
+// refuseDoT answers a DNS-over-TLS packet so Android Private DNS in
+// "Automatic" mode fails at once and falls back to plain DNS inside the TUN
+// (where .internal is resolved), instead of silently dropping it and leaving
+// the resolver retransmitting until timeout: TCP gets a reset, UDP an ICMP
+// port-unreachable (rate-limited like refuse).
+func (s *v6Refuser) refuseDoT(pkt []byte, now time.Time) []byte {
+	if rst := nat.Reset4(pkt); rst != nil {
+		return rst
+	}
+	if rst := nat.Reset6(pkt); rst != nil {
+		return rst
+	}
+	reply := nat.Unreachable4(pkt)
+	if reply == nil {
+		reply = nat.Unreachable6(pkt)
+	}
+	if reply == nil || !s.take(now) {
+		return nil
+	}
+	return reply
+}
+
+// take spends one token from the ICMP error rate limiter (burst 64, refill
+// 64/s), reporting whether one was available.
+func (s *v6Refuser) take(now time.Time) bool {
 	const burst = 64
 	if s.last.IsZero() {
 		s.tokens = burst
@@ -768,12 +803,11 @@ func (s *v6Refuser) refuse(pkt []byte, now time.Time) []byte {
 		s.tokens = burst
 	}
 	s.last = now
-	reply := nat.Unreachable6(pkt)
-	if reply == nil || s.tokens < 1 {
-		return nil
+	if s.tokens < 1 {
+		return false
 	}
 	s.tokens--
-	return reply
+	return true
 }
 
 // directRouter sends out from here what is not for the tunnel, and holds the
@@ -839,7 +873,7 @@ func (r *directRouter) RouteOutbound(pkt []byte) bool {
 
 func (r *directRouter) RouteInbound([]byte) bool { return true }
 
-// shouldBlockDoT drops outbound DNS-over-TLS (port 853 TCP/UDP) packets while
+// shouldBlockDoT refuses outbound DNS-over-TLS (port 853 TCP/UDP) packets while
 // the device belongs to a mesh network so Android Private DNS in "Automatic"
 // mode falls back to plain DNS inside the TUN where .internal is resolved.
 func shouldBlockDoT(pkt []byte) bool {
