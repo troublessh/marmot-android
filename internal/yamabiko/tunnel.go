@@ -542,6 +542,9 @@ func (d *systemDevice) pump(ctx context.Context) {
 			}
 			continue
 		}
+		if shouldBlockDoT(pkt) {
+			continue
+		}
 		if !d.routers.RouteOutbound(pkt) {
 			continue
 		}
@@ -835,3 +838,53 @@ func (r *directRouter) RouteOutbound(pkt []byte) bool {
 }
 
 func (r *directRouter) RouteInbound([]byte) bool { return true }
+
+// shouldBlockDoT drops outbound DNS-over-TLS (port 853 TCP/UDP) packets while
+// the device belongs to a mesh network so Android Private DNS in "Automatic"
+// mode falls back to plain DNS inside the TUN where .internal is resolved.
+func shouldBlockDoT(pkt []byte) bool {
+	if !isDoT853Packet(pkt) {
+		return false
+	}
+	n := theNode.Load()
+	if n == nil {
+		return false
+	}
+	n.mu.Lock()
+	active := n.dir != ""
+	n.mu.Unlock()
+	return active
+}
+
+// isDoT853Packet reports whether pkt is an IPv4 or IPv6 TCP/UDP packet aimed
+// at destination port 853 (DNS-over-TLS).
+func isDoT853Packet(pkt []byte) bool {
+	if len(pkt) < 24 {
+		return false
+	}
+	switch pkt[0] >> 4 {
+	case 4:
+		ihl := int(pkt[0]&0x0f) * 4
+		if ihl < 20 || len(pkt) < ihl+4 {
+			return false
+		}
+		proto := pkt[9]
+		if proto != 6 && proto != 17 {
+			return false
+		}
+		dstPort := uint16(pkt[ihl+2])<<8 | uint16(pkt[ihl+3])
+		return dstPort == 853
+	case 6:
+		if len(pkt) < 44 {
+			return false
+		}
+		proto := pkt[6]
+		if proto != 6 && proto != 17 {
+			return false
+		}
+		dstPort := uint16(pkt[42])<<8 | uint16(pkt[43])
+		return dstPort == 853
+	default:
+		return false
+	}
+}

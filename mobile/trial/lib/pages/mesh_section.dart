@@ -246,6 +246,31 @@ class _MeshSectionState extends State<MeshSection> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(
+                        Icons.dns_outlined,
+                        size: 18,
+                        color: YamabikoColors.late(context),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '若 .internal 域名无法解析：核心已拦截 853 端口（DoT）以回退至隧道 DNS；如仍失败，请在系统设置关闭「私人 DNS」，并在浏览器关闭「安全 DNS / DoH」。',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: YamabikoColors.muted(context),
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                AppCard(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
                         Icons.battery_saver_outlined,
                         size: 18,
                         color: YamabikoColors.muted(context),
