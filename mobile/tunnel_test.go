@@ -158,7 +158,7 @@ auto = false
 		IPv6    bool
 	}
 	if err := json.Unmarshal([]byte(settings), &s); err != nil || s.Address != "10.9.0.2" || s.Prefix != 24 || s.MTU != 1380 ||
-		len(s.DNS) != 1 || s.DNS[0] != "198.51.100.53" || len(s.Outside) == 0 || s.Outside[0] != "127.0.0.1/32" || !s.IPv6 {
+		len(s.DNS) != 1 || s.DNS[0] != "10.9.0.1" || len(s.Outside) == 0 || s.Outside[0] != "127.0.0.1/32" || !s.IPv6 {
 		t.Fatalf("what the adapter is to be given: %s (%v)", settings, err)
 	}
 	if !TunnelRunning() {

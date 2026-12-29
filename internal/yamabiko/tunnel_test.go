@@ -234,7 +234,8 @@ rules = ["domain,blocked.example,block"]
 auto = false
 `)
 	s := r.settings
-	if s.Address != "10.9.0.2" || s.Prefix != 24 || s.MTU != 1380 || !slices.Equal(s.DNS, []string{"198.51.100.53"}) || !s.IPv6 {
+	// DNS is the sentinel address, not the upstream resolver.
+	if s.Address != "10.9.0.2" || s.Prefix != 24 || s.MTU != 1380 || !slices.Equal(s.DNS, []string{"10.9.0.1"}) || !s.IPv6 {
 		t.Fatalf("what the adapter is to be given: %+v", s)
 	}
 	// The exit and the direct network, and the private networks, which

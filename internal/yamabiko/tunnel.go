@@ -364,7 +364,10 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	if desk != nil {
 		sys.routers = append(sys.routers, desk)
 	}
-	sys.routers = append(sys.routers, dr, streams)
+	// The sentinel rewrite goes after the desk (which answers .internal
+	// itself) and before direct/streams, so an onward question is pointed
+	// at the real upstream before anything can take it for the sentinel.
+	sys.routers = append(sys.routers, &sys.sentinel, dr, streams)
 	go sys.pump(ctx)
 
 	mux := newTunMux(sys)
@@ -428,8 +431,26 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	if tun6.IsValid() {
 		settings.Address6, settings.Prefix6 = tun6.Addr().String(), tun6.Bits()
 	}
-	for _, a := range dnsOrNone(doc) {
-		settings.DNS = append(settings.DNS, a.String())
+	upstreamDNS := dnsOrNone(doc)
+	var sentinelAddr netip.Addr
+	if desk != nil {
+		if cand := beside(tunPrefix); cand.IsValid() && cand.Is4() {
+			for _, a := range upstreamDNS {
+				if a.Is4() {
+					sentinelAddr = cand
+					sys.sentinel.configure(cand, a)
+					break
+				}
+			}
+		}
+	}
+	if sentinelAddr.IsValid() {
+		settings.DNS = []string{sentinelAddr.String()}
+		log.Printf("yamabiko: sentinel DNS enabled: %s -> upstream %v", sentinelAddr, upstreamDNS)
+	} else {
+		for _, a := range upstreamDNS {
+			settings.DNS = append(settings.DNS, a.String())
+		}
 	}
 	// Every server address — the main one, each node's, and every
 	// further way (also=), a relay chain's first hop included (a via
@@ -493,12 +514,13 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 // it: what the applications send, after the routers have had it, and beside
 // it what this program asks from inside the tunnel itself.
 type systemDevice struct {
-	dev     relay.PacketIO
-	routers relay.Routers
-	refuse6 bool
-	carry6  bool
-	v6      v6Refuser
-	meter   *traffic.Meter
+	dev      relay.PacketIO
+	routers  relay.Routers
+	refuse6  bool
+	carry6   bool
+	v6       v6Refuser
+	meter    *traffic.Meter
+	sentinel sentinelDNS
 
 	fromApps chan []byte // read from the adapter, for the tunnel
 	inside   chan []byte // sent from a stack of this program's, for the tunnel
@@ -744,6 +766,7 @@ func (f dialFunc) DialContext(ctx context.Context, network, addr string) (net.Co
 // toApps writes a packet to the adapter, towards the applications: the
 // tunnel, the desk and the stacks all do.
 func (d *systemDevice) toApps(pkt []byte) error {
+	d.sentinel.rewriteInbound(pkt)
 	d.wmu.Lock()
 	defer d.wmu.Unlock()
 	return d.dev.WritePacket(pkt)
